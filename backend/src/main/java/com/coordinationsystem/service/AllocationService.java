@@ -68,7 +68,7 @@ public class AllocationService {
     public Allocation allocate(CreateAllocationRequest command, String coordinatorEmail) {
         AssistanceRequest request = requests.findById(command.requestId())
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy yêu cầu hỗ trợ"));
-        if (!List.of("APPROVED", "FULFILLING").contains(request.getStatus())) {
+        if (!List.of("APPROVED", "PARTIALLY_APPROVED", "FULFILLING").contains(request.getStatus())) {
             throw new ConflictException("Yêu cầu phải được duyệt trước khi phân bổ");
         }
         Allocation allocation = new Allocation();

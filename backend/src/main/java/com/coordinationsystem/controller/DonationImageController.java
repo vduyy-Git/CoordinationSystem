@@ -5,6 +5,7 @@ import com.coordinationsystem.model.DonationImage;
 import com.coordinationsystem.service.DonationImageService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,14 +31,27 @@ public class DonationImageController {
         return ApiResponse.success("Lấy danh sách thành công", service.getAll());
     }
 
+    @GetMapping("/donation/{donationId}")
+    public ApiResponse<List<DonationImage>> getByDonation(@PathVariable Long donationId, Authentication authentication) {
+        boolean isStaff = authentication.getAuthorities().stream().anyMatch(a ->
+                a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_COORDINATOR"));
+        return ApiResponse.success("Lấy hình ảnh quyên góp thành công",
+                service.getByDonation(donationId, authentication.getName(), isStaff));
+    }
+
     @GetMapping("/{id}")
     public ApiResponse<DonationImage> getById(@PathVariable Long id) {
         return ApiResponse.success("Lấy dữ liệu thành công", service.getById(id));
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<DonationImage>> create(@RequestBody DonationImage entity) {
-        DonationImage created = service.create(entity);
+    public ResponseEntity<ApiResponse<DonationImage>> create(@RequestBody DonationImage entity, Authentication authentication) {
+        boolean isStaff = authentication != null && authentication.getAuthorities().stream().anyMatch(a ->
+                a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_COORDINATOR"));
+        DonationImage created = (authentication != null && entity.getDonation() != null)
+                ? service.createForActor(entity.getDonation().getId(), entity.getImageUrl(), entity.getFileName(),
+                        authentication.getName(), isStaff)
+                : service.create(entity);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Tạo dữ liệu thành công", created));
     }

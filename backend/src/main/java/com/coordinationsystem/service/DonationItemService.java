@@ -30,6 +30,16 @@ public class DonationItemService {
         return repository.findAll();
     }
 
+    @Transactional(readOnly = true)
+    public List<DonationItem> getByDonationForUser(Long donationId, String email, boolean coordinatorOrAdmin) {
+        var donation = donations.findById(donationId)
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy quyên góp"));
+        if (!coordinatorOrAdmin && !donation.getDonor().getEmail().equalsIgnoreCase(email)) {
+            throw new com.coordinationsystem.exception.ForBiddenException("Bạn không có quyền xem vật tư của quyên góp này");
+        }
+        return repository.findByDonation_Id(donationId);
+    }
+
     public DonationItem getById(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy dữ liệu với id: " + id));

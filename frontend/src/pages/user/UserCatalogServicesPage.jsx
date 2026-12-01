@@ -1,0 +1,222 @@
+import React, { useEffect, useState } from 'react';
+import { catalogApi, serviceApi } from '../../api/endpoints';
+import { StatusBadge } from '../../components/StatusBadge';
+import { formatDate, formatQty } from '../../utils/format';
+
+export default function UserCatalogServicesPage() {
+  const [tab, setTab] = useState('inventory');
+  const [items, setItems] = useState([]);
+  const [inventory, setInventory] = useState([]);
+  const [services, setServices] = useState([]);
+  const [registrations, setRegistrations] = useState([]);
+  const [search, setSearch] = useState('');
+  const [selectedService, setSelectedService] = useState(null);
+  const [requestDetails, setRequestDetails] = useState('');
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const loadAll = async () => {
+    try {
+      const [itemRows, invRows, svcRows, regRows] = await Promise.all([
+        catalogApi.items(),
+        catalogApi.inventorySummary(),
+        serviceApi.publicCatalog(),
+        serviceApi.myRegistrations(),
+      ]);
+      setItems(itemRows);
+      setInventory(invRows);
+      setServices(svcRows);
+      setRegistrations(regRows);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  const stockMap = new Map(inventory.map((i) => [String(i.itemId), i]));
+  const filteredItems = items.filter((item) =>
+    `${item.name} ${item.category?.name || ''} ${item.description || ''}`
+      .toLowerCase()
+      .includes(search.toLowerCase())
+  );
+
+  const handleRegisterService = async (e) => {
+    e.preventDefault();
+    if (!selectedService) return;
+    setError('');
+    try {
+      await serviceApi.register({
+        serviceId: selectedService.id,
+        requestDetails: requestDetails.trim() || null,
+      });
+      setMessage(`Đã gửi đăng ký dịch vụ "${selectedService.name}".`);
+      setSelectedService(null);
+      setRequestDetails('');
+      await loadAll();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1>Kho vật tư &amp; Dịch vụ xã hội</h1>
+          <p>Xem danh mục vật tư hiện có trong kho và đăng ký các dịch vụ an sinh xã hội</p>
+        </div>
+      </div>
+
+      {error && <div className="alert alert-error">{error}</div>}
+      {message && <div className="alert alert-success">{message}</div>}
+
+      <div className="tabs-bar">
+        <button type="button" className={`tab-btn ${tab === 'inventory' ? 'active' : ''}`} onClick={() => setTab('inventory')}>
+          📦 Danh mục vật tư trong kho ({items.length})
+        </button>
+        <button type="button" className={`tab-btn ${tab === 'services' ? 'active' : ''}`} onClick={() => setTab('services')}>
+          🩺 Dịch vụ xã hội ({services.length})
+        </button>
+        <button type="button" className={`tab-btn ${tab === 'my-regs' ? 'active' : ''}`} onClick={() => setTab('my-regs')}>
+          📝 Đăng ký của tôi ({registrations.length})
+        </button>
+      </div>
+
+      {tab === 'inventory' && (
+        <div className="card">
+          <div className="card-header">
+            <div className="card-title">Vật tư hiện có trong kho</div>
+            <input
+              className="form-control"
+              style={{ maxWidth: 280 }}
+              placeholder="Tìm tên vật tư, danh mục..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Tên vật tư</th>
+                  <th>Danh mục</th>
+                  <th>Đơn vị</th>
+                  <th>Đã tiếp nhận</th>
+                  <th>Đang giữ chỗ</th>
+                  <th>Còn khả dụng</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredItems.map((item) => {
+                  const st = stockMap.get(String(item.id)) || {};
+                  return (
+                    <tr key={item.id}>
+                      <td>
+                        <strong>{item.name}</strong>
+                        {item.description && <div style={{ fontSize: '0.78rem', color: 'var(--text-light)' }}>{item.description}</div>}
+                      </td>
+                      <td>{item.category?.name || '—'}</td>
+                      <td>{item.unit?.symbol || '—'}</td>
+                      <td>{formatQty(st.accepted)}</td>
+                      <td>{formatQty(st.reserved)}</td>
+                      <td><strong style={{ color: 'var(--moss-dark)' }}>{formatQty(st.available)}</strong></td>
+                      <td><StatusBadge status={item.status} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'services' && (
+        <div className="grid-3">
+          {services.map((svc) => (
+            <div key={svc.id} className="card">
+              <div className="card-body">
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <span className="badge badge-info">{svc.serviceType}</span>
+                  <StatusBadge status={svc.status} />
+                </div>
+                <h3 style={{ marginBottom: 6, color: 'var(--navy-mid)' }}>{svc.name}</h3>
+                <p style={{ fontSize: '0.86rem', color: 'var(--text-light)', marginBottom: 10 }}>{svc.description || '—'}</p>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-mid)', marginBottom: 12 }}>
+                  Khu vực: {svc.serviceArea || 'Toàn địa bàn'} · 📞 {svc.contactPhone || '—'}
+                </div>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => setSelectedService(svc)}>
+                  Đăng ký sử dụng dịch vụ
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'my-regs' && (
+        <div className="card">
+          <div className="card-header">
+            <div className="card-title">Lịch sử đăng ký dịch vụ xã hội</div>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Dịch vụ</th>
+                  <th>Nội dung yêu cầu</th>
+                  <th>Trạng thái</th>
+                  <th>Ngày đăng ký</th>
+                </tr>
+              </thead>
+              <tbody>
+                {registrations.length === 0 ? (
+                  <tr><td colSpan={4}>Bạn chưa đăng ký dịch vụ xã hội nào.</td></tr>
+                ) : (
+                  registrations.map((r) => (
+                    <tr key={r.id}>
+                      <td><strong>{r.service?.name || '—'}</strong></td>
+                      <td>{r.requestDetails || '—'}</td>
+                      <td><StatusBadge status={r.status} /></td>
+                      <td>{formatDate(r.createdAt)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {selectedService && (
+        <div className="modal-backdrop" onClick={() => setSelectedService(null)}>
+          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Đăng ký dịch vụ: {selectedService.name}</h3>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedService(null)}>✕</button>
+            </div>
+            <div className="modal-body">
+              <form onSubmit={handleRegisterService}>
+                <div className="form-group">
+                  <label className="form-label">Nội dung / Nhu cầu chi tiết</label>
+                  <textarea
+                    className="form-control"
+                    rows={3}
+                    value={requestDetails}
+                    onChange={(e) => setRequestDetails(e.target.value)}
+                    placeholder="Thời gian mong muốn, tình trạng sức khỏe/hoàn cảnh..."
+                    required
+                  />
+                </div>
+                <button type="submit" className="btn btn-primary">Gửi đăng ký</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

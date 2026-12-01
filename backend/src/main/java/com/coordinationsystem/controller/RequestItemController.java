@@ -33,6 +33,14 @@ public class RequestItemController {
         return ApiResponse.success("Lấy danh sách thành công", service.getAll());
     }
 
+    @GetMapping("/request/{requestId}")
+    public ApiResponse<List<RequestItem>> getByRequest(@PathVariable Long requestId, Authentication authentication) {
+        boolean isStaff = authentication.getAuthorities().stream().anyMatch(a ->
+                a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_COORDINATOR"));
+        return ApiResponse.success("Lấy danh sách vật tư yêu cầu thành công",
+                service.getByRequestForUser(requestId, authentication.getName(), isStaff));
+    }
+
     @GetMapping("/{id}")
     public ApiResponse<RequestItem> getById(@PathVariable Long id) {
         return ApiResponse.success("Lấy dữ liệu thành công", service.getById(id));

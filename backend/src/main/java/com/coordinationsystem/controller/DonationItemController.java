@@ -33,6 +33,14 @@ public class DonationItemController {
         return ApiResponse.success("Lấy danh sách thành công", service.getAll());
     }
 
+    @GetMapping("/donation/{donationId}")
+    public ApiResponse<List<DonationItem>> getByDonation(@PathVariable Long donationId, Authentication authentication) {
+        boolean isStaff = authentication.getAuthorities().stream().anyMatch(a ->
+                a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_COORDINATOR"));
+        return ApiResponse.success("Lấy danh sách vật tư quyên góp thành công",
+                service.getByDonationForUser(donationId, authentication.getName(), isStaff));
+    }
+
     @GetMapping("/{id}")
     public ApiResponse<DonationItem> getById(@PathVariable Long id) {
         return ApiResponse.success("Lấy dữ liệu thành công", service.getById(id));

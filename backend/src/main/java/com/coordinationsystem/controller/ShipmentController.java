@@ -45,7 +45,9 @@ public class ShipmentController {
     @GetMapping("/{id}/events")
     @PreAuthorize("isAuthenticated()")
     public ApiResponse<List<ShipmentEvent>> getMyEvents(@PathVariable Long id, Authentication authentication) {
-        return ApiResponse.success("Lịch sử chuyến giao", service.getMyEvents(id, authentication.getName()));
+        boolean isStaff = authentication.getAuthorities().stream().anyMatch(a ->
+                a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_COORDINATOR"));
+        return ApiResponse.success("Lịch sử chuyến giao", service.getMyEvents(id, authentication.getName(), isStaff));
     }
 
     @GetMapping("/{id}")

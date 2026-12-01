@@ -32,10 +32,18 @@ public class AuthController {
         return ApiResponse.success("Đăng nhập thành công", service.login(request.identifier(), request.password()));
     }
 
+    @PostMapping("/forgot-password")
+    public ApiResponse<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        service.resetPassword(request.identifier(), request.verificationContact(), request.newPassword());
+        return ApiResponse.success("Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.");
+    }
+
     @GetMapping("/me")
     public ApiResponse<AuthResponse> me(Authentication authentication) {
         return ApiResponse.success("Lấy tài khoản thành công", service.currentUser(authentication.getName()));
     }
 
     public record LoginRequest(@JsonAlias("email") @NotBlank String identifier, @NotBlank String password) { }
+    public record ForgotPasswordRequest(@NotBlank String identifier, @NotBlank String verificationContact,
+                                        @NotBlank @jakarta.validation.constraints.Size(min = 8, max = 72) String newPassword) { }
 }

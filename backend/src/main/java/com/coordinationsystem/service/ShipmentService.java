@@ -76,9 +76,9 @@ public class ShipmentService {
     public List<Shipment> getMine(String email) { return repository.findForRecipient(email); }
 
     @Transactional(readOnly = true)
-    public List<ShipmentEvent> getMyEvents(Long id, String email) {
+    public List<ShipmentEvent> getMyEvents(Long id, String email, boolean coordinatorOrAdmin) {
         boolean ownsShipment = repository.findForRecipient(email).stream().anyMatch(shipment -> shipment.getId().equals(id));
-        if (!ownsShipment) throw new com.coordinationsystem.exception.NotFoundException("Không tìm thấy chuyến giao");
+        if (!coordinatorOrAdmin && !ownsShipment) throw new com.coordinationsystem.exception.NotFoundException("Không tìm thấy chuyến giao");
         return events.findByShipment_IdOrderByCreatedAtAsc(id);
     }
 

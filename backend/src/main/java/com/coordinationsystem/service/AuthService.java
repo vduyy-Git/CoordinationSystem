@@ -99,6 +99,41 @@ public class AuthService {
         return response(user);
     }
 
+    @Transactional
+    public void resetPassword(String identifier, String verificationContact, String newPassword) {
+        String login = identifier.trim();
+        String verify = verificationContact.trim();
+        User user = users.findByEmailIgnoreCase(login)
+                .or(() -> users.findByPhone(login))
+                .or(() -> users.findByCitizenId(login))
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy tài khoản khớp với thông tin đã nhập"));
+        if (!"ACTIVE".equalsIgnoreCase(user.getStatus())) {
+            throw new com.coordinationsystem.exception.ConflictException("Tài khoản đang bị khóa hoặc ngừng hoạt động. Vui lòng liên hệ Quản trị viên.");
+        }
+        boolean matchedSecondary = false;
+        if (!login.equalsIgnoreCase(user.getEmail()) && verify.equalsIgnoreCase(user.getEmail())) {
+            matchedSecondary = true;
+        }
+        if (user.getPhone() != null && !user.getPhone().isBlank() && !login.equals(user.getPhone())
+                && verify.equals(user.getPhone().trim())) {
+            matchedSecondary = true;
+        }
+        if (user.getCitizenId() != null && !user.getCitizenId().isBlank() && !login.equals(user.getCitizenId())
+                && verify.equals(user.getCitizenId().trim())) {
+            matchedSecondary = true;
+        }
+        if (!matchedSecondary) {
+            throw new com.coordinationsystem.exception.BadRequestException(
+                    "Thông tin xác minh (SĐT, CCCD hoặc Email thứ hai) không khớp với hồ sơ tài khoản");
+        }
+        if (newPassword.length() < 8 || newPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new com.coordinationsystem.exception.BadRequestException("Mật khẩu mới phải từ 8 ký tự và không vượt quá 72 byte");
+        }
+        user.setPassword(passwordEncoder.encode(newPassword));
+        user.setUpdatedAt(java.time.LocalDateTime.now());
+        users.save(user);
+    }
+
     @Transactional(readOnly = true)
     public AuthResponse currentUser(String email) {
         User user = users.findByEmailIgnoreCase(email)

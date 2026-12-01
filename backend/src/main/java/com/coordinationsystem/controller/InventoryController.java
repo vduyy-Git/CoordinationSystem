@@ -13,7 +13,6 @@ public class InventoryController {
     private final InventoryService service;
     public InventoryController(InventoryService service) { this.service = service; }
     @GetMapping("/api/inventory/summary")
-    @PreAuthorize("hasAnyRole('ADMIN','COORDINATOR')")
     public ApiResponse<List<InventorySummaryResponse>> summary() {
         return ApiResponse.success("Tồn kho khả dụng", service.summary());
     }

@@ -30,6 +30,16 @@ public class RequestItemService {
         return repository.findAll();
     }
 
+    @Transactional(readOnly = true)
+    public List<RequestItem> getByRequestForUser(Long requestId, String email, boolean coordinatorOrAdmin) {
+        var request = requests.findById(requestId)
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy yêu cầu hỗ trợ"));
+        if (!coordinatorOrAdmin && !request.getRecipient().getEmail().equalsIgnoreCase(email)) {
+            throw new com.coordinationsystem.exception.ForBiddenException("Bạn không có quyền xem vật tư của yêu cầu này");
+        }
+        return repository.findByRequest_Id(requestId);
+    }
+
     public RequestItem getById(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy dữ liệu với id: " + id));
