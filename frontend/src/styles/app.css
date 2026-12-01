@@ -98,8 +98,7 @@ button, input, select, textarea {
       rgba(20, 48, 80, 0.74) 80%,
       rgba(12, 32, 54, 0.98) 100%
     ),
-    url('/assets/hero-bg.jpg') center center / cover no-repeat,
-    url('/assets/hero-bg-navy.svg') center center / cover no-repeat;
+    url('/assets/hero-bg.jpg') center center / cover no-repeat;
   border-bottom: 1px solid rgba(212, 175, 55, 0.25);
   margin-bottom: 28px;
 }
@@ -433,8 +432,7 @@ button, input, select, textarea {
       rgba(8, 20, 36, 0.86) 0%,
       rgba(13, 30, 52, 0.78) 50%,
       rgba(22, 52, 86, 0.74) 100%
-    ),
-    url('/assets/hero-bg-navy.svg') center center / cover no-repeat;
+    );
   display: flex;
   align-items: center;
   justify-content: space-between;
