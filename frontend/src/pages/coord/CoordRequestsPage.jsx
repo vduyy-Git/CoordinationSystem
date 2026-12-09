@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { CheckCircle2, Eye, Phone, XCircle } from 'lucide-react';
 import { attachmentApi, requestApi } from '../../api/endpoints';
 import { PriorityBadge, StatusBadge } from '../../components/StatusBadge';
+import RowActionMenu from '../../components/RowActionMenu';
 import { formatDate, formatQty } from '../../utils/format';
 
 export default function CoordRequestsPage() {
@@ -165,7 +167,10 @@ export default function CoordRequestsPage() {
                       <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>{req.requestCode}</td>
                       <td>
                         <strong>{req.recipient?.fullName || '—'}</strong>
-                        <div style={{ fontSize: '0.78rem', color: 'var(--text-light)' }}>📞 {req.recipient?.phone || '—'}</div>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.78rem', color: 'var(--text-light)' }}>
+                          <Phone size={12} strokeWidth={1.75} />
+                          <span>{req.recipient?.phone || '—'}</span>
+                        </div>
                       </td>
                       <td>
                         <strong>{req.title}</strong>
@@ -187,21 +192,29 @@ export default function CoordRequestsPage() {
                       <td><StatusBadge status={req.status} /></td>
                       <td>{formatDate(req.createdAt)}</td>
                       <td>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <button type="button" className="btn btn-outline btn-sm" onClick={() => openInspectModal(req)}>
-                            {req.status === 'PENDING' ? 'Xem & Duyệt 1 phần' : 'Chi tiết'}
-                          </button>
-                          {req.status === 'PENDING' && (
-                            <>
-                              <button type="button" className="btn btn-success btn-sm" onClick={() => decide(req.id, 'approve')}>
-                                Duyệt đủ
-                              </button>
-                              <button type="button" className="btn btn-danger btn-sm" onClick={() => decide(req.id, 'reject')}>
-                                Từ chối
-                              </button>
-                            </>
-                          )}
-                        </div>
+                        <RowActionMenu
+                          actions={[
+                            {
+                              label: req.status === 'PENDING' ? 'Xem & Duyệt 1 phần' : 'Xem chi tiết',
+                              icon: Eye,
+                              variant: 'primary',
+                              onClick: () => openInspectModal(req),
+                            },
+                            req.status === 'PENDING' && {
+                              label: 'Duyệt đủ',
+                              icon: CheckCircle2,
+                              variant: 'success',
+                              onClick: () => decide(req.id, 'approve'),
+                            },
+                            req.status === 'PENDING' && {
+                              label: 'Từ chối',
+                              icon: XCircle,
+                              variant: 'danger',
+                              dividerBefore: true,
+                              onClick: () => decide(req.id, 'reject'),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );

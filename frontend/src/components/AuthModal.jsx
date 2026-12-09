@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { authApi } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
 import { hasEffectiveRole } from '../api/client';
@@ -10,20 +11,57 @@ const GROUPS = [
   'Hộ nghèo / Hộ cận nghèo',
   'Người cao tuổi neo đơn',
   'Người khuyết tật',
+  'Khác',
 ];
+
+function GoogleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M12 10.2v3.9h5.45c-.24 1.25-.96 2.31-2.04 3.02l3.3 2.56c1.92-1.77 3.04-4.38 3.04-7.48 0-.71-.06-1.39-.18-2.05H12z"
+      />
+      <path
+        fill="#4285F4"
+        d="M12 22c2.75 0 5.06-.91 6.75-2.47l-3.3-2.56c-.91.61-2.08.98-3.45.98-2.65 0-4.9-1.79-5.7-4.2l-3.41 2.63C4.57 19.72 8.02 22 12 22z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M6.3 13.75A5.99 5.99 0 0 1 5.98 12c0-.61.11-1.2.32-1.75L2.89 7.62A9.97 9.97 0 0 0 2 12c0 1.61.39 3.14 1.07 4.49l3.23-2.74z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 6.05c1.5 0 2.84.52 3.9 1.53l2.92-2.92C17.05 3.02 14.74 2 12 2 8.02 2 4.57 4.28 2.89 7.62l3.41 2.63c.8-2.41 3.05-4.2 5.7-4.2z"
+      />
+    </svg>
+  );
+}
+
+function BackArrowIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="19" y1="12" x2="5" y2="12" />
+      <polyline points="12 19 5 12 12 5" />
+    </svg>
+  );
+}
 
 export default function AuthModal({ initialTab = 'login', onClose, onAuthenticated }) {
   const { login } = useAuth();
-  const [tab, setTab] = useState(initialTab); // 'login' | 'register' | 'staff' | 'forgot'
+  const normalizedInitial = initialTab === 'register' ? 'register' : 'login';
+  const [tab, setTab] = useState(normalizedInitial); // 'login' | 'register' | 'forgot'
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [info, setInfo] = useState('');
+  const [isScrolling, setIsScrolling] = useState(false);
+  const scrollTimerRef = useRef(null);
 
   // Login state
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
 
-  // Citizen Register state
+  // Register state (100% USER; Admin grants Coordinator/Moderator permissions later)
   const [regForm, setRegForm] = useState({
     fullName: '',
     email: '',
@@ -37,17 +75,6 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
     confirmPassword: '',
   });
 
-  // Staff Register state
-  const [staffForm, setStaffForm] = useState({
-    fullName: '',
-    email: '',
-    phone: '',
-    department: 'Ban Điều Phối An Sinh Quận Ngũ Hành Sơn',
-    authorizationPin: '',
-    password: '',
-    confirmPassword: '',
-  });
-
   // Forgot Password state
   const [forgotForm, setForgotForm] = useState({
     identifier: '',
@@ -56,15 +83,41 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
     confirmPassword: '',
   });
 
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
+  }, []);
+
+  const handleBodyScroll = () => {
+    setIsScrolling(true);
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      setIsScrolling(false);
+    }, 850);
+  };
+
   const switchTab = (next) => {
     setTab(next);
     setError('');
     setSuccess('');
+    setInfo('');
+  };
+
+  const handleGoogleAuth = (mode) => {
+    setError('');
+    setSuccess('');
+    setInfo(
+      mode === 'register'
+        ? 'Tính năng đăng ký bằng Google đang được tích hợp. Vui lòng hoàn tất biểu mẫu đăng ký bên trên.'
+        : 'Tính năng đăng nhập bằng Google đang được tích hợp. Vui lòng đăng nhập bằng Email, SĐT hoặc CCCD.'
+    );
   };
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
+    setInfo('');
     setBusy(true);
     try {
       const auth = await login(identifier.trim(), password);
@@ -82,6 +135,7 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
   const handleRegister = async (e) => {
     e.preventDefault();
     setError('');
+    setInfo('');
     if (regForm.password !== regForm.confirmPassword) {
       setError('Mật khẩu xác nhận không khớp.');
       return;
@@ -90,9 +144,9 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
     try {
       await authApi.register({
         fullName: regForm.fullName.trim(),
-        email: regForm.email.trim() || null,
+        email: regForm.email.trim(),
         phone: regForm.phone.trim(),
-        citizenId: regForm.citizenId.trim() || null,
+        citizenId: regForm.citizenId.trim(),
         ward: regForm.ward,
         beneficiaryGroup: regForm.beneficiaryGroup,
         address: regForm.address.trim(),
@@ -110,34 +164,10 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
     }
   };
 
-  const handleStaffRegister = async (e) => {
-    e.preventDefault();
-    setError('');
-    if (staffForm.password !== staffForm.confirmPassword) {
-      setError('Mật khẩu xác nhận không khớp.');
-      return;
-    }
-    setBusy(true);
-    try {
-      await authApi.staffRegister({
-        fullName: staffForm.fullName.trim(),
-        email: staffForm.email.trim(),
-        phone: staffForm.phone.trim(),
-        department: staffForm.department.trim(),
-        authorizationPin: staffForm.authorizationPin.trim(),
-        password: staffForm.password,
-      });
-      setSuccess('Đã gửi hồ sơ đăng ký cán bộ. Quản trị viên sẽ xét duyệt trước khi bạn đăng nhập.');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleForgotPassword = async (e) => {
     e.preventDefault();
     setError('');
+    setInfo('');
     if (forgotForm.newPassword !== forgotForm.confirmPassword) {
       setError('Mật khẩu mới nhập lại không khớp.');
       return;
@@ -160,33 +190,37 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-box dark-auth" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div>
-            <h3 style={{ color: '#F0CC55', fontSize: '1.2rem' }}>Truy Cập Hệ Thống CoordSystem</h3>
-            <p style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.72)' }}>
-              Phân quyền theo 3 vai trò: USER · COORDINATOR · ADMIN
-            </p>
-          </div>
-          <button type="button" className="btn btn-ghost btn-sm" style={{ color: '#fff' }} onClick={onClose}>
-            ✕
+    <div className="modal-backdrop">
+      <div className="modal-box auth-modal-light">
+        <div className="modal-header auth-modal-header">
+          <button
+            type="button"
+            className="auth-back-btn"
+            onClick={onClose}
+            aria-label="Quay về"
+            title="Quay về"
+          >
+            <ArrowLeft size={18} strokeWidth={2} />
           </button>
+          <h3 className="auth-modal-title">Hệ Thống CoordSystem</h3>
+          <span className="auth-header-spacer" aria-hidden="true" />
         </div>
 
-        <div className="modal-body">
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
+        <div
+          className={`modal-body auth-modal-body ${isScrolling ? 'is-scrolling' : ''}`}
+          onScroll={handleBodyScroll}
+        >
+          <div className="auth-tabs-segmented" role="tablist">
             {[
               ['login', 'Đăng nhập'],
-              ['register', 'Đăng ký USER'],
-              ['staff', 'Đăng ký Cán bộ'],
-              ['forgot', 'Quên mật khẩu'],
+              ['register', 'Đăng ký'],
             ].map(([key, label]) => (
               <button
                 key={key}
                 type="button"
-                className={`btn btn-sm ${tab === key ? 'btn-gold' : 'btn-ghost'}`}
-                style={tab === key ? undefined : { color: 'rgba(255,255,255,0.8)', border: '1px solid rgba(255,255,255,0.18)' }}
+                role="tab"
+                aria-selected={tab === key}
+                className={`auth-tab-btn ${tab === key ? 'active' : ''}`}
                 onClick={() => switchTab(key)}
               >
                 {label}
@@ -196,6 +230,7 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
 
           {error && <div className="alert alert-error">{error}</div>}
           {success && <div className="alert alert-success">{success}</div>}
+          {info && <div className="alert alert-info">{info}</div>}
 
           {tab === 'login' && (
             <form onSubmit={handleLogin}>
@@ -205,7 +240,7 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
                   className="form-control"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="demo.admin@coordination.local hoặc SĐT / CCCD"
+                  placeholder="Nhập Email, SĐT hoặc CCCD"
                   required
                 />
               </div>
@@ -220,42 +255,34 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
                   required
                 />
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, fontSize: '0.82rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 16 }}>
                 <button
                   type="button"
-                  style={{ background: 'none', border: 'none', color: '#F0CC55', cursor: 'pointer', fontWeight: 600 }}
+                  className="auth-link-btn"
                   onClick={() => switchTab('forgot')}
                 >
                   Quên mật khẩu?
                 </button>
-                <span style={{ color: 'rgba(255,255,255,0.65)' }}>Mật khẩu mẫu: DemoPass123!</span>
               </div>
-              <button className="btn btn-gold" style={{ width: '100%' }} type="submit" disabled={busy}>
+              <button className="btn btn-gold auth-submit-btn" type="submit" disabled={busy}>
                 {busy ? 'Đang đăng nhập...' : 'Đăng Nhập'}
               </button>
-              <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.12)', fontSize: '0.78rem', color: 'rgba(255,255,255,0.75)' }}>
-                <div style={{ marginBottom: 6, fontWeight: 700, color: '#F3E5AB' }}>Tài khoản mẫu điền nhanh:</div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {[
-                    ['USER (Người dân)', 'demo.recipient@coordination.local'],
-                    ['COORDINATOR', 'demo.coordinator@coordination.local'],
-                    ['ADMIN', 'demo.admin@coordination.local'],
-                  ].map(([label, email]) => (
-                    <button
-                      key={email}
-                      type="button"
-                      className="btn btn-sm"
-                      style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', fontSize: '0.75rem' }}
-                      onClick={() => {
-                        setIdentifier(email);
-                        setPassword('DemoPass123!');
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+
+              <div className="auth-divider">
+                <hr className="auth-hr" />
+                <span>hoặc</span>
+                <hr className="auth-hr" />
               </div>
+
+              <button
+                type="button"
+                className="btn auth-google-btn"
+                onClick={() => handleGoogleAuth('login')}
+                disabled={busy}
+              >
+                <GoogleIcon />
+                <span>Đăng nhập bằng Google</span>
+              </button>
             </form>
           )}
 
@@ -264,96 +291,135 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
               <div className="form-grid">
                 <div className="form-group">
                   <label className="form-label">Họ và tên *</label>
-                  <input className="form-control" value={regForm.fullName} onChange={(e) => setRegForm({ ...regForm, fullName: e.target.value })} required />
+                  <input
+                    className="form-control"
+                    value={regForm.fullName}
+                    onChange={(e) => setRegForm({ ...regForm, fullName: e.target.value })}
+                    placeholder="Nguyễn Văn A"
+                    required
+                  />
                 </div>
                 <div className="form-group">
                   <label className="form-label">Số điện thoại *</label>
-                  <input className="form-control" value={regForm.phone} onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })} required />
+                  <input
+                    className="form-control"
+                    value={regForm.phone}
+                    onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
+                    placeholder="09xxxxxxxx"
+                    required
+                  />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Email (không bắt buộc)</label>
-                  <input type="email" className="form-control" value={regForm.email} onChange={(e) => setRegForm({ ...regForm, email: e.target.value })} />
+                  <label className="form-label">Email *</label>
+                  <input
+                    type="email"
+                    className="form-control"
+                    value={regForm.email}
+                    onChange={(e) => setRegForm({ ...regForm, email: e.target.value })}
+                    placeholder="ten@gmail.com"
+                    required
+                  />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Số CCCD (12 số)</label>
-                  <input className="form-control" maxLength={12} pattern="[0-9]{12}" value={regForm.citizenId} onChange={(e) => setRegForm({ ...regForm, citizenId: e.target.value })} />
+                  <label className="form-label">Số CCCD (12 số) *</label>
+                  <input
+                    className="form-control"
+                    maxLength={12}
+                    pattern="[0-9]{12}"
+                    value={regForm.citizenId}
+                    onChange={(e) => setRegForm({ ...regForm, citizenId: e.target.value })}
+                    placeholder="12 chữ số CCCD"
+                    required
+                  />
                 </div>
                 <div className="form-group">
                   <label className="form-label">Phường cư trú *</label>
-                  <select className="form-control" value={regForm.ward} onChange={(e) => setRegForm({ ...regForm, ward: e.target.value })}>
-                    {WARDS.map((w) => <option key={w} value={w}>{w}</option>)}
+                  <select
+                    className="form-control"
+                    value={regForm.ward}
+                    onChange={(e) => setRegForm({ ...regForm, ward: e.target.value })}
+                    required
+                  >
+                    {WARDS.map((w) => (
+                      <option key={w} value={w}>{w}</option>
+                    ))}
                   </select>
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Nhóm đối tượng an sinh</label>
-                  <select className="form-control" value={regForm.beneficiaryGroup} onChange={(e) => setRegForm({ ...regForm, beneficiaryGroup: e.target.value })}>
-                    {GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
+                  <label className="form-label">Nhóm đối tượng an sinh *</label>
+                  <select
+                    className="form-control"
+                    value={regForm.beneficiaryGroup}
+                    onChange={(e) => setRegForm({ ...regForm, beneficiaryGroup: e.target.value })}
+                    required
+                  >
+                    {GROUPS.map((g) => (
+                      <option key={g} value={g}>{g}</option>
+                    ))}
                   </select>
                 </div>
               </div>
               <div className="form-group">
                 <label className="form-label">Địa chỉ cụ thể *</label>
-                <input className="form-control" value={regForm.address} onChange={(e) => setRegForm({ ...regForm, address: e.target.value })} required />
+                <input
+                  className="form-control"
+                  value={regForm.address}
+                  onChange={(e) => setRegForm({ ...regForm, address: e.target.value })}
+                  placeholder="Số nhà, tên đường, tổ dân phố..."
+                  required
+                />
               </div>
               <div className="form-grid">
                 <div className="form-group">
                   <label className="form-label">Mật khẩu (tối thiểu 8 ký tự) *</label>
-                  <input type="password" minLength={8} className="form-control" value={regForm.password} onChange={(e) => setRegForm({ ...regForm, password: e.target.value })} required />
+                  <input
+                    type="password"
+                    minLength={8}
+                    className="form-control"
+                    value={regForm.password}
+                    onChange={(e) => setRegForm({ ...regForm, password: e.target.value })}
+                    placeholder="Tối thiểu 8 ký tự"
+                    required
+                  />
                 </div>
                 <div className="form-group">
                   <label className="form-label">Nhập lại mật khẩu *</label>
-                  <input type="password" minLength={8} className="form-control" value={regForm.confirmPassword} onChange={(e) => setRegForm({ ...regForm, confirmPassword: e.target.value })} required />
+                  <input
+                    type="password"
+                    minLength={8}
+                    className="form-control"
+                    value={regForm.confirmPassword}
+                    onChange={(e) => setRegForm({ ...regForm, confirmPassword: e.target.value })}
+                    placeholder="Nhập lại mật khẩu"
+                    required
+                  />
                 </div>
               </div>
-              <button className="btn btn-gold" style={{ width: '100%' }} type="submit" disabled={busy}>
-                {busy ? 'Đang đăng ký...' : 'Hoàn tất đăng ký tài khoản USER'}
+              <button className="btn btn-gold auth-submit-btn" type="submit" disabled={busy}>
+                {busy ? 'Đang đăng ký...' : 'Đăng ký'}
               </button>
-            </form>
-          )}
 
-          {tab === 'staff' && (
-            <form onSubmit={handleStaffRegister}>
-              <div className="form-grid">
-                <div className="form-group">
-                  <label className="form-label">Họ và tên cán bộ *</label>
-                  <input className="form-control" value={staffForm.fullName} onChange={(e) => setStaffForm({ ...staffForm, fullName: e.target.value })} required />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Email công vụ *</label>
-                  <input type="email" className="form-control" value={staffForm.email} onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })} required />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Số điện thoại</label>
-                  <input className="form-control" value={staffForm.phone} onChange={(e) => setStaffForm({ ...staffForm, phone: e.target.value })} />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Mã PIN công vụ (6 số) *</label>
-                  <input className="form-control" maxLength={6} pattern="[0-9]{6}" placeholder="Ví dụ: 123456" value={staffForm.authorizationPin} onChange={(e) => setStaffForm({ ...staffForm, authorizationPin: e.target.value })} required />
-                </div>
+              <div className="auth-divider">
+                <hr className="auth-hr" />
+                <span>hoặc</span>
+                <hr className="auth-hr" />
               </div>
-              <div className="form-group">
-                <label className="form-label">Đơn vị / Phòng ban *</label>
-                <input className="form-control" value={staffForm.department} onChange={(e) => setStaffForm({ ...staffForm, department: e.target.value })} required />
-              </div>
-              <div className="form-grid">
-                <div className="form-group">
-                  <label className="form-label">Mật khẩu (tối thiểu 8 ký tự) *</label>
-                  <input type="password" minLength={8} className="form-control" value={staffForm.password} onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })} required />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Nhập lại mật khẩu *</label>
-                  <input type="password" minLength={8} className="form-control" value={staffForm.confirmPassword} onChange={(e) => setStaffForm({ ...staffForm, confirmPassword: e.target.value })} required />
-                </div>
-              </div>
-              <button className="btn btn-gold" style={{ width: '100%' }} type="submit" disabled={busy}>
-                {busy ? 'Đang gửi hồ sơ...' : 'Gửi hồ sơ đăng ký cán bộ'}
+
+              <button
+                type="button"
+                className="btn auth-google-btn"
+                onClick={() => handleGoogleAuth('register')}
+                disabled={busy}
+              >
+                <GoogleIcon />
+                <span>Đăng ký bằng Google</span>
               </button>
             </form>
           )}
 
           {tab === 'forgot' && (
             <form onSubmit={handleForgotPassword}>
-              <p style={{ fontSize: '0.84rem', color: 'rgba(255,255,255,0.78)', marginBottom: 12 }}>
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-mid)', marginBottom: 14 }}>
                 Nhập thông tin định danh chính và một thông tin đối chiếu đã đăng ký trong hồ sơ (Email, SĐT hoặc CCCD) để đặt lại mật khẩu mới.
               </p>
               <div className="form-group">
@@ -362,7 +428,7 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
                   className="form-control"
                   value={forgotForm.identifier}
                   onChange={(e) => setForgotForm({ ...forgotForm, identifier: e.target.value })}
-                  placeholder="Ví dụ: demo.recipient@coordination.local"
+                  placeholder="Nhập Email, SĐT hoặc CCCD"
                   required
                 />
               </div>
@@ -400,9 +466,18 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
                   />
                 </div>
               </div>
-              <button className="btn btn-gold" style={{ width: '100%' }} type="submit" disabled={busy}>
+              <button className="btn btn-gold auth-submit-btn" type="submit" disabled={busy}>
                 {busy ? 'Đang đặt lại...' : 'Xác minh & Đặt lại mật khẩu'}
               </button>
+              <div style={{ textAlign: 'center', marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="auth-link-btn"
+                  onClick={() => switchTab('login')}
+                >
+                  Quay lại đăng nhập
+                </button>
+              </div>
             </form>
           )}
         </div>

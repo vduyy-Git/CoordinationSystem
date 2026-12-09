@@ -1,7 +1,21 @@
 import React, { useEffect, useState } from 'react';
+import { FileText, Package, Stethoscope } from 'lucide-react';
 import { catalogApi, serviceApi } from '../../api/endpoints';
 import { StatusBadge } from '../../components/StatusBadge';
 import { formatDate, formatQty } from '../../utils/format';
+
+const LOW_STOCK_THRESHOLD = 10;
+
+function renderStockBadge(availableQty) {
+  const qty = Number(availableQty ?? 0);
+  if (qty <= 0) {
+    return <span className="badge badge-danger">Hết</span>;
+  }
+  if (qty <= LOW_STOCK_THRESHOLD) {
+    return <span className="badge badge-warning">Sắp hết</span>;
+  }
+  return <span className="badge badge-success">Còn</span>;
+}
 
 export default function UserCatalogServicesPage() {
   const [tab, setTab] = useState('inventory');
@@ -74,14 +88,17 @@ export default function UserCatalogServicesPage() {
       {message && <div className="alert alert-success">{message}</div>}
 
       <div className="tabs-bar">
-        <button type="button" className={`tab-btn ${tab === 'inventory' ? 'active' : ''}`} onClick={() => setTab('inventory')}>
-          📦 Danh mục vật tư trong kho ({items.length})
+        <button type="button" className={`tab-btn ${tab === 'inventory' ? 'active' : ''}`} onClick={() => setTab('inventory')} style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+          <Package size={16} strokeWidth={1.75} />
+          <span>Danh mục vật tư trong kho ({items.length})</span>
         </button>
-        <button type="button" className={`tab-btn ${tab === 'services' ? 'active' : ''}`} onClick={() => setTab('services')}>
-          🩺 Dịch vụ xã hội ({services.length})
+        <button type="button" className={`tab-btn ${tab === 'services' ? 'active' : ''}`} onClick={() => setTab('services')} style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+          <Stethoscope size={16} strokeWidth={1.75} />
+          <span>Dịch vụ xã hội ({services.length})</span>
         </button>
-        <button type="button" className={`tab-btn ${tab === 'my-regs' ? 'active' : ''}`} onClick={() => setTab('my-regs')}>
-          📝 Đăng ký của tôi ({registrations.length})
+        <button type="button" className={`tab-btn ${tab === 'my-regs' ? 'active' : ''}`} onClick={() => setTab('my-regs')} style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+          <FileText size={16} strokeWidth={1.75} />
+          <span>Đăng ký của tôi ({registrations.length})</span>
         </button>
       </div>
 
@@ -124,7 +141,7 @@ export default function UserCatalogServicesPage() {
                       <td>{formatQty(st.accepted)}</td>
                       <td>{formatQty(st.reserved)}</td>
                       <td><strong style={{ color: 'var(--moss-dark)' }}>{formatQty(st.available)}</strong></td>
-                      <td><StatusBadge status={item.status} /></td>
+                      <td>{renderStockBadge(st.available)}</td>
                     </tr>
                   );
                 })}

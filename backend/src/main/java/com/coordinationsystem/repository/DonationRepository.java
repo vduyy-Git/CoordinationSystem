@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 
 public interface DonationRepository extends JpaRepository<Donation, Long> {
     List<Donation> findByDonor_EmailIgnoreCaseOrderByCreatedAtDesc(String email);
+    List<Donation> findByStatusIgnoreCaseOrderByCreatedAtDesc(String status);
     long countByStatusIgnoreCase(String status);
     long countByCreatedAtBetween(LocalDateTime from, LocalDateTime to);
 

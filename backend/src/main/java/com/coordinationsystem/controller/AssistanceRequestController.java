@@ -87,4 +87,10 @@ public class AssistanceRequestController {
     public ApiResponse<AssistanceRequest> cancel(@PathVariable Long id, Authentication authentication) {
         return ApiResponse.success("Đã hủy yêu cầu hỗ trợ", service.cancelByRecipient(id, authentication.getName()));
     }
+
+    @PostMapping("/{id}/confirm-pickup")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDINATOR')")
+    public ApiResponse<AssistanceRequest> confirmPickup(@PathVariable Long id, Authentication authentication) {
+        return ApiResponse.success("Đã xác nhận người dân nhận vật tư tại điểm tập kết", service.confirmPickup(id, authentication.getName()));
+    }
 }

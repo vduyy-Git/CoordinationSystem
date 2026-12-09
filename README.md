@@ -36,3 +36,12 @@ cd frontend
 npm install
 npm run dev
 ```
+
+To run the backend locally without SQL Server, start it with the `local` profile. This uses an in-memory H2 database; its data is cleared when the backend stops.
+```powershell
+cd backend
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-25"
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+$env:SPRING_PROFILES_ACTIVE = "local"
+.\mvnw.cmd spring-boot:run
+```

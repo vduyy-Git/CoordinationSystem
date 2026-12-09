@@ -35,7 +35,7 @@ export const STATUS_MAP = {
   APPROVED: { label: 'Đã duyệt', cls: 'badge-success' },
   PARTIALLY_APPROVED: { label: 'Duyệt một phần', cls: 'badge-info' },
   ALLOCATING: { label: 'Đang phân bổ', cls: 'badge-info' },
-  FULFILLING: { label: 'Đang cấp phát', cls: 'badge-info' },
+  FULFILLING: { label: 'Chờ nhận (24h)', cls: 'badge-info' },
   IN_PROGRESS: { label: 'Đang thực hiện', cls: 'badge-info' },
   BOOKED: { label: 'Đã điều phối xe', cls: 'badge-info' },
   PICKED_UP: { label: 'Đã lấy hàng', cls: 'badge-info' },

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ClipboardCheck, HandHeart, MapPin, Phone, Scale, Users } from 'lucide-react';
 import {
   adminApi,
   allocationApi,
@@ -57,18 +58,26 @@ export default function CoordDashboardPage() {
 
   return (
     <div>
-      <div className="dashboard-hero-banner role-coord">
+      <div className="dashboard-hero-banner">
+        <svg className="dashboard-hero-pattern" width="100%" height="100%" aria-hidden="true">
+          <defs>
+            <pattern id="coord-cmd-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+              <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#FFFFFF" strokeWidth="1" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#coord-cmd-grid)" />
+        </svg>
         <div>
-          <div className="hero-badge reveal-text reveal-delay-1" style={{ marginBottom: 8, borderColor: 'rgba(144, 205, 244, 0.5)', color: '#90CDF4', background: 'rgba(37, 99, 166, 0.35)' }}>
-            Phân hệ COORDINATOR · Trung Tâm Điều Phối
+          <div className="command-pill reveal-text reveal-delay-1">
+            Trung Tâm Điều Phối
           </div>
           <h1 className="reveal-text reveal-delay-2">Dashboard Điều Phối Hệ Thống</h1>
           <p className="reveal-text reveal-delay-3">Theo dõi tổng thể yêu cầu, quyên góp, phân bổ, vận chuyển và tồn kho thời gian thực</p>
         </div>
         <div className="reveal-text reveal-delay-4" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Link to="/coord/requests" className="btn btn-primary btn-sm">Duyệt yêu cầu (<CountUpNumber value={pendingReqs} />)</Link>
-          <Link to="/coord/donations" className="btn btn-gold btn-sm">Duyệt quyên góp (<CountUpNumber value={pendingDons} />)</Link>
-          <Link to="/coord/reports" className="btn btn-outline btn-sm">Xuất báo cáo</Link>
+          <Link to="/coord/requests" className="btn btn-accent btn-sm">Duyệt yêu cầu (<CountUpNumber value={pendingReqs} />)</Link>
+          <Link to="/coord/donations" className="btn btn-on-dark btn-sm">Duyệt quyên góp (<CountUpNumber value={pendingDons} />)</Link>
+          <Link to="/coord/reports" className="btn btn-on-dark btn-sm">Xuất báo cáo</Link>
         </div>
       </div>
 
@@ -76,23 +85,35 @@ export default function CoordDashboardPage() {
 
       <div className="stat-grid">
         <div className="stat-card red reveal-text reveal-delay-1">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div className="stat-label" style={{ marginTop: 0 }}>Yêu cầu chờ duyệt</div>
+            <span className="hero-bento-icon warm"><ClipboardCheck size={16} strokeWidth={1.75} /></span>
+          </div>
           <div className="stat-val"><CountUpNumber value={pendingReqs} /></div>
-          <div className="stat-label">Yêu cầu chờ duyệt</div>
           <div className="stat-sub"><CountUpNumber value={urgentReqs} /> yêu cầu mức khẩn cấp</div>
         </div>
         <div className="stat-card reveal-text reveal-delay-2">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div className="stat-label" style={{ marginTop: 0 }}>Quyên góp chờ duyệt</div>
+            <span className="hero-bento-icon"><HandHeart size={16} strokeWidth={1.75} /></span>
+          </div>
           <div className="stat-val"><CountUpNumber value={pendingDons} /></div>
-          <div className="stat-label">Quyên góp chờ duyệt</div>
           <div className="stat-sub">Tổng <CountUpNumber value={state.donations.length} /> phiếu quyên góp</div>
         </div>
         <div className="stat-card blue reveal-text reveal-delay-3">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div className="stat-label" style={{ marginTop: 0 }}>Đợt phân bổ vật tư</div>
+            <span className="hero-bento-icon info"><Scale size={16} strokeWidth={1.75} /></span>
+          </div>
           <div className="stat-val"><CountUpNumber value={state.allocations.length} /></div>
-          <div className="stat-label">Đợt phân bổ vật tư</div>
           <div className="stat-sub"><CountUpNumber value={state.shipments.length} /> chuyến vận chuyển</div>
         </div>
         <div className="stat-card green reveal-text reveal-delay-4">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div className="stat-label" style={{ marginTop: 0 }}>Hộ thụ hưởng ghi nhận</div>
+            <span className="hero-bento-icon"><Users size={16} strokeWidth={1.75} /></span>
+          </div>
           <div className="stat-val"><CountUpNumber value={state.summary?.beneficiaries || 0} /></div>
-          <div className="stat-label">Hộ thụ hưởng ghi nhận</div>
           <div className="stat-sub"><CountUpNumber value={state.inventory.length} /> mặt hàng có tồn kho</div>
         </div>
       </div>
@@ -164,14 +185,21 @@ export default function CoordDashboardPage() {
         <div className="card-body">
           <div className="grid-3">
             {state.points.map((p) => (
-              <div key={p.id} style={{ padding: 14, border: '1px solid var(--beige-mid)', borderRadius: 12 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                  <strong>📍 {p.name}</strong>
+              <div key={p.id} style={{ padding: 14, border: '1px solid var(--border)', borderRadius: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+                  <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <MapPin size={15} strokeWidth={1.8} style={{ color: 'var(--primary)' }} />
+                    {p.name}
+                  </strong>
                   <StatusBadge status={p.status} />
                 </div>
                 <div style={{ fontSize: '0.84rem', color: 'var(--text-light)', marginTop: 4 }}>{p.address}</div>
-                <div style={{ fontSize: '0.8rem', marginTop: 6 }}>
-                  {p.contactPerson || '—'} · 📞 {p.phone || '—'}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.8rem', color: 'var(--text-mid)', marginTop: 6 }}>
+                  <span>{p.contactPerson || '—'}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <Phone size={13} strokeWidth={1.75} />
+                    {p.phone || '—'}
+                  </span>
                 </div>
               </div>
             ))}

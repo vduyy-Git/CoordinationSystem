@@ -47,6 +47,7 @@ export const requestApi = {
   approve: (id) => apiClient.post(`/assistance-requests/${id}/approve`, {}),
   reject: (id) => apiClient.post(`/assistance-requests/${id}/reject`, {}),
   approvePartial: (id, payload) => apiClient.post(`/assistance-requests/${id}/approve-partial`, payload),
+  confirmPickup: (id) => apiClient.post(`/assistance-requests/${id}/confirm-pickup`, {}),
   itemsByRequest: (requestId) => apiClient.get(`/request-items/request/${requestId}`),
   allItems: () => apiClient.get('/request-items'),
 };

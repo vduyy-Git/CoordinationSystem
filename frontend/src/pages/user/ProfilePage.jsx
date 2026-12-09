@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { profileApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -6,6 +7,8 @@ import { formatDate } from '../../utils/format';
 
 export default function ProfilePage() {
   const { refreshMe } = useAuth();
+  const [searchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') === 'password' ? 'password' : 'profile';
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({
     fullName: '',
@@ -89,16 +92,20 @@ export default function ProfilePage() {
     <div>
       <div className="page-header">
         <div>
-          <h1>Hồ sơ cá nhân &amp; Đổi mật khẩu</h1>
-          <p>Quản lý thông tin tài khoản, CCCD/địa chỉ cư trú và bảo mật mật khẩu</p>
+          <h1>{activeTab === 'password' ? 'Đổi mật khẩu' : 'Hồ sơ cá nhân'}</h1>
+          <p>
+            {activeTab === 'password'
+              ? 'Cập nhật mật khẩu mới để bảo mật tài khoản của bạn'
+              : 'Quản lý thông tin tài khoản, CCCD và địa chỉ cư trú'}
+          </p>
         </div>
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
       {message && <div className="alert alert-success">{message}</div>}
 
-      <div className="grid-2">
-        <div className="card">
+      {activeTab === 'profile' ? (
+        <div className="card" style={{ maxWidth: 820 }}>
           <div className="card-header">
             <div className="card-title">Thông tin tài khoản</div>
             {profile && <StatusBadge status={profile.status} />}
@@ -150,8 +157,8 @@ export default function ProfilePage() {
             </form>
           </div>
         </div>
-
-        <div className="card">
+      ) : (
+        <div className="card" style={{ maxWidth: 540 }}>
           <div className="card-header">
             <div className="card-title">Đổi mật khẩu</div>
           </div>
@@ -193,7 +200,7 @@ export default function ProfilePage() {
             </form>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

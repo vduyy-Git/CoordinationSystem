@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { CheckCircle2, Eye, XCircle } from 'lucide-react';
 import { donationApi } from '../../api/endpoints';
 import { StatusBadge } from '../../components/StatusBadge';
+import RowActionMenu from '../../components/RowActionMenu';
 import { DONATION_TYPE_LABELS, formatDate, formatQty } from '../../utils/format';
 
 export default function CoordDonationsPage() {
@@ -121,21 +123,24 @@ export default function CoordDonationsPage() {
                       <td><StatusBadge status={d.status} /></td>
                       <td>{formatDate(d.createdAt)}</td>
                       <td>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <button type="button" className="btn btn-outline btn-sm" onClick={() => inspectDonation(d)}>
-                            Chi tiết
-                          </button>
-                          {d.status === 'PENDING' && (
-                            <>
-                              <button type="button" className="btn btn-success btn-sm" onClick={() => decide(d.id, 'approve')}>
-                                Duyệt nhập kho
-                              </button>
-                              <button type="button" className="btn btn-danger btn-sm" onClick={() => decide(d.id, 'reject')}>
-                                Từ chối
-                              </button>
-                            </>
-                          )}
-                        </div>
+                        <RowActionMenu
+                          actions={[
+                            { label: 'Xem chi tiết', icon: Eye, variant: 'primary', onClick: () => inspectDonation(d) },
+                            d.status === 'PENDING' && {
+                              label: 'Duyệt nhập kho',
+                              icon: CheckCircle2,
+                              variant: 'success',
+                              onClick: () => decide(d.id, 'approve'),
+                            },
+                            d.status === 'PENDING' && {
+                              label: 'Từ chối',
+                              icon: XCircle,
+                              variant: 'danger',
+                              dividerBefore: true,
+                              onClick: () => decide(d.id, 'reject'),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );

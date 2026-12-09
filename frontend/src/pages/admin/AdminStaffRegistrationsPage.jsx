@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { CheckCircle2, XCircle } from 'lucide-react';
 import { adminApi } from '../../api/endpoints';
 import { StatusBadge } from '../../components/StatusBadge';
+import RowActionMenu from '../../components/RowActionMenu';
 import { formatDateTime } from '../../utils/format';
 
 export default function AdminStaffRegistrationsPage() {
@@ -75,14 +77,12 @@ export default function AdminStaffRegistrationsPage() {
                     <td><StatusBadge status={r.status} /></td>
                     <td>
                       {r.status === 'PENDING' ? (
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button type="button" className="btn btn-success btn-sm" onClick={() => decide(r.id, 'approve')}>
-                            Duyệt
-                          </button>
-                          <button type="button" className="btn btn-danger btn-sm" onClick={() => decide(r.id, 'reject')}>
-                            Từ chối
-                          </button>
-                        </div>
+                        <RowActionMenu
+                          actions={[
+                            { label: 'Phê duyệt', icon: CheckCircle2, variant: 'success', onClick: () => decide(r.id, 'approve') },
+                            { label: 'Từ chối', icon: XCircle, variant: 'danger', dividerBefore: true, onClick: () => decide(r.id, 'reject') },
+                          ]}
+                        />
                       ) : (
                         <span style={{ fontSize: '0.8rem', color: 'var(--text-light)' }}>
                           Đã xử lý {r.reviewedAt ? `(${formatDateTime(r.reviewedAt)})` : ''}

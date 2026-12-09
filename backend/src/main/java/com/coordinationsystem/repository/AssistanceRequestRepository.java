@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
 
 public interface AssistanceRequestRepository extends JpaRepository<AssistanceRequest, Long> {
     List<AssistanceRequest> findByRecipient_EmailIgnoreCaseOrderByCreatedAtDesc(String email);
+    List<AssistanceRequest> findByStatusIgnoreCaseOrderByCreatedAtDesc(String status);
+    List<AssistanceRequest> findByStatusAndApprovedAtBefore(String status, LocalDateTime cutoff);
     long countByStatusIgnoreCase(String status);
     long countByCreatedAtBetween(LocalDateTime from, LocalDateTime to);
 

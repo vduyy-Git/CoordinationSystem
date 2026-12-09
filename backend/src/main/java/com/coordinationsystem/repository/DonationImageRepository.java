@@ -6,4 +6,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface DonationImageRepository extends JpaRepository<DonationImage, Long> {
     List<DonationImage> findByDonation_IdOrderByUploadedAtDesc(Long donationId);
+    void deleteByDonation_Id(Long donationId);
 }

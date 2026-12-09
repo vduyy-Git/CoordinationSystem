@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { attachmentApi, catalogApi, profileApi, requestApi } from '../../api/endpoints';
+import { Clock, Eye, PackageCheck, XCircle } from 'lucide-react';
+import { allocationApi, attachmentApi, catalogApi, profileApi, requestApi } from '../../api/endpoints';
 import { PriorityBadge, StatusBadge } from '../../components/StatusBadge';
-import { formatDate, formatQty } from '../../utils/format';
+import RowActionMenu from '../../components/RowActionMenu';
+import { formatDate, formatDateTime, formatQty } from '../../utils/format';
 
 export default function UserRequestsPage() {
   const [requests, setRequests] = useState([]);
   const [itemsCatalog, setItemsCatalog] = useState([]);
+  const [inventory, setInventory] = useState([]);
+  const [allocations, setAllocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -28,13 +32,17 @@ export default function UserRequestsPage() {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [reqRows, catRows, prof] = await Promise.all([
+      const [reqRows, catRows, invRows, allocRows, prof] = await Promise.all([
         requestApi.mine(),
         catalogApi.items(),
+        catalogApi.inventorySummary().catch(() => []),
+        allocationApi.all().catch(() => []),
         profileApi.get().catch(() => null),
       ]);
       setRequests(reqRows);
       setItemsCatalog(catRows);
+      setInventory(Array.isArray(invRows) ? invRows : []);
+      setAllocations(Array.isArray(allocRows) ? allocRows : []);
       if (!deliveryAddress && prof?.address) {
         setDeliveryAddress([prof.address, prof.ward].filter(Boolean).join(', '));
       }
@@ -47,6 +55,17 @@ export default function UserRequestsPage() {
       setLoading(false);
     }
   };
+
+  const stockMap = new Map(inventory.map((row) => [String(row.itemId), Number(row.available || 0)]));
+  const pickupByRequestId = new Map();
+  allocations.forEach((a) => {
+    const rid = a.request?.id;
+    if (!rid) return;
+    if (a.status === 'IN_PROGRESS' || !pickupByRequestId.has(rid)) {
+      pickupByRequestId.set(rid, a);
+    }
+  });
+  const readyPickupRequests = requests.filter((r) => r.status === 'FULFILLING');
 
   useEffect(() => {
     loadAll();
@@ -81,6 +100,16 @@ export default function UserRequestsPage() {
         }));
       if (validLines.length === 0) {
         throw new Error('Vui lòng chọn ít nhất 1 vật tư cần hỗ trợ.');
+      }
+      const totalRequestedByItem = new Map();
+      validLines.forEach((l) => {
+        totalRequestedByItem.set(l.itemId, (totalRequestedByItem.get(l.itemId) || 0) + l.requestedQuantity);
+      });
+      for (const [itemId, totalQty] of totalRequestedByItem.entries()) {
+        const available = stockMap.get(String(itemId)) ?? 0;
+        if (totalQty > available) {
+          throw new Error('Kho hiện tại không đủ số lượng bạn nhập.');
+        }
       }
       const created = await requestApi.create({
         title: title.trim(),
@@ -218,48 +247,64 @@ export default function UserRequestsPage() {
                 <label className="form-label" style={{ margin: 0 }}>Danh sách vật tư cần hỗ trợ *</label>
                 <button type="button" className="btn btn-outline btn-sm" onClick={addLine}>+ Thêm dòng vật tư</button>
               </div>
-              {lines.map((line, idx) => (
-                <div key={idx} className="form-grid" style={{ gap: 10, marginBottom: 8, alignItems: 'end' }}>
-                  <div>
-                    <select
-                      className="form-control"
-                      value={line.itemId}
-                      onChange={(e) => updateLine(idx, 'itemId', e.target.value)}
-                      required
-                    >
-                      <option value="">-- Chọn vật tư --</option>
-                      {itemsCatalog.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name} ({item.unit?.symbol || 'đv'})
-                        </option>
-                      ))}
-                    </select>
+              {lines.map((line, idx) => {
+                const available = stockMap.get(String(line.itemId)) ?? 0;
+                const totalForItem = lines
+                  .filter((l) => String(l.itemId) === String(line.itemId))
+                  .reduce((sum, l) => sum + Number(l.requestedQuantity || 0), 0);
+                const overStock = Boolean(line.itemId) && (Number(line.requestedQuantity || 0) > available || totalForItem > available);
+                return (
+                  <div key={idx} className="form-grid" style={{ gap: 10, marginBottom: 10, alignItems: 'start' }}>
+                    <div>
+                      <select
+                        className="form-control"
+                        value={line.itemId}
+                        onChange={(e) => updateLine(idx, 'itemId', e.target.value)}
+                        required
+                      >
+                        <option value="">-- Chọn vật tư --</option>
+                        {itemsCatalog.map((item) => {
+                          const avail = stockMap.get(String(item.id)) ?? 0;
+                          return (
+                            <option key={item.id} value={item.id}>
+                              {item.name} — Còn {formatQty(avail)} {item.unit?.symbol || 'đv'}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                    <div>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        className="form-control"
+                        style={overStock ? { borderColor: 'var(--danger)' } : undefined}
+                        value={line.requestedQuantity}
+                        onChange={(e) => updateLine(idx, 'requestedQuantity', e.target.value)}
+                        placeholder="Số lượng"
+                        required
+                      />
+                      {overStock && (
+                        <div style={{ color: '#DC2626', fontSize: '0.78rem', fontWeight: 600, marginTop: 4 }}>
+                          Kho hiện tại không đủ số lượng bạn nhập
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <input
+                        className="form-control"
+                        value={line.note}
+                        onChange={(e) => updateLine(idx, 'note', e.target.value)}
+                        placeholder="Ghi chú thêm"
+                      />
+                      {lines.length > 1 && (
+                        <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(idx)}>Xóa</button>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <input
-                      type="number"
-                      min="1"
-                      step="1"
-                      className="form-control"
-                      value={line.requestedQuantity}
-                      onChange={(e) => updateLine(idx, 'requestedQuantity', e.target.value)}
-                      placeholder="Số lượng"
-                      required
-                    />
-                  </div>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <input
-                      className="form-control"
-                      value={line.note}
-                      onChange={(e) => updateLine(idx, 'note', e.target.value)}
-                      placeholder="Ghi chú thêm"
-                    />
-                    {lines.length > 1 && (
-                      <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(idx)}>Xóa</button>
-                    )}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="form-grid">
@@ -287,6 +332,43 @@ export default function UserRequestsPage() {
           </form>
         </div>
       </div>
+
+      {readyPickupRequests.length > 0 && (
+        <div className="card">
+          <div className="card-header">
+            <div className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <PackageCheck size={18} strokeWidth={1.85} style={{ color: 'var(--primary)' }} />
+              <span>Đơn chờ nhận tại điểm tập kết ({readyPickupRequests.length})</span>
+            </div>
+          </div>
+          <div className="card-body">
+            <div className="grid-2">
+              {readyPickupRequests.map((req) => {
+                const alloc = pickupByRequestId.get(req.id);
+                const deadline = req.approvedAt ? new Date(new Date(req.approvedAt).getTime() + 24 * 60 * 60 * 1000) : null;
+                return (
+                  <div key={req.id} style={{ padding: 16, borderRadius: 12, border: '1px solid var(--primary-border)', background: 'var(--primary-soft)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                      <span style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: '0.96rem', color: 'var(--primary)' }}>
+                        Mã đơn: {alloc?.allocationCode || req.requestCode}
+                      </span>
+                      <StatusBadge status={req.status} />
+                    </div>
+                    <div style={{ fontWeight: 700, marginBottom: 4 }}>{req.title}</div>
+                    <div style={{ fontSize: '0.83rem', color: 'var(--text-mid)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Clock size={14} strokeWidth={1.8} />
+                      <span>Hạn nhận tại kho (24h): <strong>{deadline ? formatDateTime(deadline) : 'Trong 24 giờ'}</strong></span>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-light)', marginTop: 4 }}>
+                      Quá 24 giờ chưa nhận, đơn hàng sẽ tự động hủy và hoàn trả vật tư về kho.
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="card-header">
@@ -322,15 +404,19 @@ export default function UserRequestsPage() {
                     <td><PriorityBadge priority={req.priority} /></td>
                     <td><StatusBadge status={req.status} /></td>
                     <td>{formatDate(req.createdAt)}</td>
-                    <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <button type="button" className="btn btn-outline btn-sm" onClick={() => openDetail(req)}>
-                        Chi tiết &amp; Minh chứng
-                      </button>
-                      {req.status === 'PENDING' && (
-                        <button type="button" className="btn btn-danger btn-sm" onClick={() => handleCancel(req.id)}>
-                          Hủy
-                        </button>
-                      )}
+                    <td>
+                      <RowActionMenu
+                        actions={[
+                          { label: 'Chi tiết & Minh chứng', icon: Eye, variant: 'primary', onClick: () => openDetail(req) },
+                          req.status === 'PENDING' && {
+                            label: 'Hủy yêu cầu',
+                            icon: XCircle,
+                            variant: 'danger',
+                            dividerBefore: true,
+                            onClick: () => handleCancel(req.id),
+                          },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))

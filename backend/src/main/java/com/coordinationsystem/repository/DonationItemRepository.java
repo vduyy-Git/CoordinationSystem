@@ -14,4 +14,8 @@ public interface DonationItemRepository extends JpaRepository<DonationItem, Long
     @Query("select d from DonationItem d where d.id = :id")
     Optional<DonationItem> findLockedById(@Param("id") Long id);
     List<DonationItem> findByDonation_Id(Long donationId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from DonationItem d where d.item.id = :itemId and d.acceptedQuantity > 0 order by d.id asc")
+    List<DonationItem> findLockedAvailableByItemId(@Param("itemId") Long itemId);
 }

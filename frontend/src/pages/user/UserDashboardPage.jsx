@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowRight, Bell, Gift, Plus, Send, Truck } from 'lucide-react';
 import { adminApi, donationApi, requestApi, serviceApi, shipmentApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -42,17 +43,28 @@ export default function UserDashboardPage() {
 
   return (
     <div>
-      <div className="dashboard-hero-banner role-user">
+      <div className="dashboard-hero-banner">
+        <svg className="dashboard-hero-pattern" width="100%" height="100%" aria-hidden="true">
+          <defs>
+            <pattern id="user-cmd-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+              <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#FFFFFF" strokeWidth="1" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#user-cmd-grid)" />
+        </svg>
         <div>
-          <div className="hero-badge reveal-text reveal-delay-1" style={{ marginBottom: 8, borderColor: 'rgba(110, 231, 183, 0.5)', color: '#9AE6B4', background: 'rgba(47, 133, 90, 0.28)' }}>
-            Phân hệ USER · Cổng An Sinh Cá Nhân
-          </div>
-          <h1 className="reveal-text reveal-delay-2">Xin chào, {user?.fullName || 'Thành viên'}</h1>
-          <p className="reveal-text reveal-delay-3">Tổng quan cá nhân — Yêu cầu hỗ trợ, trao tặng vật tư, vận chuyển &amp; thông báo</p>
+          <h1 className="reveal-text reveal-delay-1">Xin chào, {user?.fullName || 'Thành viên'}</h1>
+          <p className="reveal-text reveal-delay-2">Tổng quan cá nhân — Yêu cầu hỗ trợ, trao tặng vật tư, vận chuyển &amp; thông báo</p>
         </div>
-        <div className="reveal-text reveal-delay-4" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <Link to="/app/requests" className="btn btn-primary btn-sm">+ Tạo yêu cầu hỗ trợ</Link>
-          <Link to="/app/donations" className="btn btn-gold btn-sm">+ Trao tặng vật tư</Link>
+        <div className="reveal-text reveal-delay-3" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <Link to="/app/requests" className="btn btn-on-dark btn-sm">
+            <Plus size={15} strokeWidth={2} />
+            <span>Tạo yêu cầu hỗ trợ</span>
+          </Link>
+          <Link to="/app/donations" className="btn btn-accent btn-sm">
+            <Plus size={15} strokeWidth={2} />
+            <span>Trao tặng vật tư</span>
+          </Link>
         </div>
       </div>
 
@@ -60,25 +72,39 @@ export default function UserDashboardPage() {
 
       <div className="stat-grid">
         <div className="stat-card green reveal-text reveal-delay-1">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div className="stat-label" style={{ marginTop: 0 }}>Yêu cầu hỗ trợ của tôi</div>
+            <span className="hero-bento-icon"><Send size={16} strokeWidth={1.75} /></span>
+          </div>
           <div className="stat-val"><CountUpNumber value={data.requests.length} /></div>
-          <div className="stat-label">Yêu cầu hỗ trợ của tôi</div>
           <div className="stat-sub"><CountUpNumber value={activeReqCount} /> yêu cầu đang xử lý</div>
         </div>
         <div className="stat-card reveal-text reveal-delay-2">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div className="stat-label" style={{ marginTop: 0 }}>Phiếu trao tặng vật tư</div>
+            <span className="hero-bento-icon warm"><Gift size={16} strokeWidth={1.75} /></span>
+          </div>
           <div className="stat-val"><CountUpNumber value={data.donations.length} /></div>
-          <div className="stat-label">Phiếu trao tặng vật tư</div>
           <div className="stat-sub"><CountUpNumber value={activeDonCount} /> phiếu chờ/đang điều phối</div>
         </div>
         <div className="stat-card blue reveal-text reveal-delay-3">
-          <div className="stat-val"><CountUpNumber value={data.shipments.length} /></div>
-          <div className="stat-label">Chuyến giao liên quan</div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div className="stat-label" style={{ marginTop: 0 }}>Đơn chờ nhận (24h)</div>
+            <span className="hero-bento-icon info"><Truck size={16} strokeWidth={1.75} /></span>
+          </div>
+          <div className="stat-val">
+            <CountUpNumber value={data.requests.filter((r) => r.status === 'FULFILLING').length} />
+          </div>
           <div className="stat-sub">
-            <CountUpNumber value={data.shipments.filter((s) => s.status === 'DELIVERED').length} /> chuyến đã giao
+            <CountUpNumber value={data.requests.filter((r) => r.status === 'COMPLETED').length} /> đơn đã nhận tại kho
           </div>
         </div>
         <div className="stat-card red reveal-text reveal-delay-4">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div className="stat-label" style={{ marginTop: 0 }}>Thông báo mới</div>
+            <span className="hero-bento-icon danger"><Bell size={16} strokeWidth={1.75} /></span>
+          </div>
           <div className="stat-val"><CountUpNumber value={data.notices.length} /></div>
-          <div className="stat-label">Thông báo mới</div>
           <div className="stat-sub"><CountUpNumber value={data.registrations.length} /> đăng ký dịch vụ XH</div>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { MapPin, Phone, User } from 'lucide-react';
 
 const CENTER = [16.005, 108.2496];
 const BOUNDS = [
@@ -67,17 +68,54 @@ export default function CollectionPointsMap({ points = [] }) {
     enriched.forEach((hub) => {
       const icon = window.L.divIcon({
         className: 'coord-map-pin',
-        html: `<div style="background:#102a43;color:#F0CC55;border:2px solid #D4AF37;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-weight:800;box-shadow:0 3px 10px rgba(0,0,0,0.35);">📍</div>`,
-        iconSize: [34, 34],
-        iconAnchor: [17, 17],
+        html: `<div style="background:#065F46;color:#FFFFFF;border:2px solid #FFFFFF;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(17,24,39,0.28);"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
       });
       const marker = window.L.marker(hub.coords, { icon })
         .addTo(map)
-        .bindPopup(`<strong>${hub.name}</strong><br/>${hub.address}<br/>📞 ${hub.phone || '—'}`);
+        .bindPopup(`<strong>${hub.name}</strong><br/>${hub.address}<br/>SĐT: ${hub.phone || '—'}`);
       marker.on('click', () => setSelected(hub));
       markers.current.push(marker);
     });
+
+    const rafId = requestAnimationFrame(() => {
+      if (mapObj.current) {
+        mapObj.current.invalidateSize({ animate: false });
+      }
+    });
+    const timerId = setTimeout(() => {
+      if (mapObj.current) {
+        mapObj.current.invalidateSize({ animate: false });
+      }
+    }, 250);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(timerId);
+    };
   }, [points]);
+
+  useEffect(() => {
+    const el = mapEl.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (mapObj.current) {
+        mapObj.current.invalidateSize({ animate: false });
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (mapObj.current) {
+        mapObj.current.remove();
+        mapObj.current = null;
+      }
+    };
+  }, []);
 
   const focusPoint = (hub) => {
     setSelected(hub);
@@ -88,15 +126,7 @@ export default function CollectionPointsMap({ points = [] }) {
 
   return (
     <div className="grid-2" style={{ alignItems: 'stretch' }}>
-      <div
-        ref={mapEl}
-        style={{
-          minHeight: 340,
-          borderRadius: 14,
-          overflow: 'hidden',
-          border: '1px solid var(--beige-mid)',
-        }}
-      />
+      <div ref={mapEl} className="map-frame" />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {enriched.length === 0 ? (
           <div className="alert alert-info">Chưa có điểm tập kết nào trong cơ sở dữ liệu.</div>
@@ -106,22 +136,25 @@ export default function CollectionPointsMap({ points = [] }) {
               key={hub.id}
               type="button"
               onClick={() => focusPoint(hub)}
-              style={{
-                textAlign: 'left',
-                padding: '12px 14px',
-                borderRadius: 12,
-                border: selected?.id === hub.id ? '2px solid var(--gold-2)' : '1px solid var(--beige-mid)',
-                background: selected?.id === hub.id ? 'var(--gold-pale)' : '#fff',
-                cursor: 'pointer',
-              }}
+              className={`hub-list-btn ${selected?.id === hub.id ? 'active' : ''}`}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
-                <strong style={{ color: 'var(--navy-mid)' }}>📍 {hub.name}</strong>
+                <strong style={{ color: 'var(--text-dark)', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.92rem' }}>
+                  <MapPin size={15} strokeWidth={2} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+                  {hub.name}
+                </strong>
                 <span className="badge badge-success">{hub.status}</span>
               </div>
               <div style={{ fontSize: '0.84rem', color: 'var(--text-light)', marginTop: 4 }}>{hub.address}</div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-mid)', marginTop: 4 }}>
-                Liên hệ: {hub.contactPerson || 'Trực ban'} · 📞 {hub.phone || '—'}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: '0.8rem', color: 'var(--text-mid)', marginTop: 6 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <User size={13} strokeWidth={1.75} />
+                  {hub.contactPerson || 'Trực ban'}
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <Phone size={13} strokeWidth={1.75} />
+                  {hub.phone || '—'}
+                </span>
               </div>
             </button>
           ))

@@ -1,5 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  ArrowRight,
+  Clock,
+  HeartHandshake,
+  LogOut,
+  Mail,
+  MapPin,
+  Package,
+  Phone,
+  Warehouse,
+} from 'lucide-react';
 import { catalogApi, masterDataApi, serviceApi } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
 import AuthModal from '../components/AuthModal';
@@ -15,6 +26,7 @@ export default function PublicPortalPage() {
   const [inventory, setInventory] = useState([]);
   const [services, setServices] = useState([]);
   const [points, setPoints] = useState([]);
+  const [activeCategory, setActiveCategory] = useState('ALL');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -40,20 +52,28 @@ export default function PublicPortalPage() {
 
   const stockMap = new Map(inventory.map((row) => [String(row.itemId), row]));
   const totalAvailable = inventory.reduce((sum, row) => sum + Number(row.available || 0), 0);
+  const maxAvailable = Math.max(1, ...inventory.map((row) => Number(row.available || 0)));
   const workspaceRoute = isCoordinator ? '/coord/dashboard' : '/app';
+
+  const categoryNames = useMemo(() => {
+    const unique = new Set();
+    items.forEach((item) => {
+      if (item.category?.name) unique.add(item.category.name);
+    });
+    return Array.from(unique);
+  }, [items]);
+
+  const filteredItems = useMemo(() => {
+    if (activeCategory === 'ALL') return items;
+    return items.filter((item) => item.category?.name === activeCategory);
+  }, [items, activeCategory]);
 
   return (
     <div className="portal-shell">
       <header className="portal-header">
         <div className="portal-header-inner">
-          <a href="#top" className="brand-link">
+          <a href="#top" className="brand-link" aria-label="CoordSystem">
             <img src="/assets/logo-transparent.png" alt="CoordSystem" />
-            <div>
-              <div style={{ fontWeight: 800, color: '#F0CC55', fontSize: '1rem' }}>CoordSystem</div>
-              <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.72)' }}>
-                Điều Phối Nguồn Lực An Sinh Xã Hội
-              </div>
-            </div>
           </a>
 
           <nav className="portal-nav-links">
@@ -67,30 +87,17 @@ export default function PublicPortalPage() {
               <>
                 <button type="button" className="btn btn-gold btn-sm" onClick={() => navigate(workspaceRoute)}>
                   Vào hệ thống ({user?.fullName || user?.email})
+                  <ArrowRight size={15} strokeWidth={1.9} />
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  style={{ background: 'rgba(255,255,255,0.1)', color: '#fff' }}
-                  onClick={logout}
-                >
+                <button type="button" className="btn btn-on-dark btn-sm" onClick={logout}>
+                  <LogOut size={15} strokeWidth={1.75} />
                   Đăng xuất
                 </button>
               </>
             ) : (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  style={{ background: 'rgba(255,255,255,0.12)', color: '#fff' }}
-                  onClick={() => setModalTab('register')}
-                >
-                  Đăng ký USER
-                </button>
-                <button type="button" className="btn btn-gold btn-sm" onClick={() => setModalTab('login')}>
-                  Đăng nhập hệ thống
-                </button>
-              </>
+              <button type="button" className="btn btn-gold btn-sm" onClick={() => setModalTab('login')}>
+                Đăng nhập
+              </button>
             )}
           </div>
         </div>
@@ -100,10 +107,13 @@ export default function PublicPortalPage() {
         <section id="top" className="portal-hero">
           <div>
             <div className="hero-badge reveal-text reveal-delay-1">
-              Quận Ngũ Hành Sơn · Kết nối trực tiếp Spring Boot &amp; SQL Server
+              <MapPin size={14} strokeWidth={2} />
+              <span>Quận Ngũ Hành Sơn</span>
             </div>
             <h1 className="reveal-text reveal-delay-2">
-              Hệ Thống Điều Phối Nguồn Lực An Sinh Xã Hội Cấp Xã / Phường
+              Hệ Thống Điều Phối Nguồn Lực{' '}
+              <span className="hero-highlight">An Sinh Xã Hội</span>{' '}
+              Cấp Xã / Phường
             </h1>
             <p className="reveal-text reveal-delay-3">
               Nền tảng kết nối người dân cần hỗ trợ, nhà hảo tâm trao tặng vật tư và đội ngũ điều phối — quản lý minh bạch
@@ -111,55 +121,67 @@ export default function PublicPortalPage() {
             </p>
             <div className="hero-actions reveal-text reveal-delay-4">
               {isAuthenticated ? (
-                <button type="button" className="btn btn-gold" onClick={() => navigate(workspaceRoute)}>
-                  Mở bảng điều khiển làm việc →
+                <button type="button" className="btn btn-gold hero-cta-btn" onClick={() => navigate(workspaceRoute)}>
+                  <span>Mở bảng điều khiển làm việc</span>
+                  <ArrowRight size={17} strokeWidth={2} />
                 </button>
               ) : (
-                <>
-                  <button type="button" className="btn btn-gold" onClick={() => setModalTab('login')}>
-                    Đăng nhập / Gửi yêu cầu hỗ trợ
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', borderColor: 'rgba(255,255,255,0.25)' }}
-                    onClick={() => setModalTab('staff')}
-                  >
-                    Đăng ký hồ sơ Cán bộ
-                  </button>
-                </>
+                <button type="button" className="btn btn-gold hero-cta-btn" onClick={() => setModalTab('login')}>
+                  <span>Đăng nhập / Gửi yêu cầu hỗ trợ</span>
+                  <ArrowRight size={17} strokeWidth={2} />
+                </button>
               )}
             </div>
           </div>
 
           <div className="hero-card reveal-text reveal-delay-3">
-            <div style={{ fontWeight: 800, color: '#F0CC55', marginBottom: 14, fontSize: '1rem' }}>
-              Dữ liệu trực tiếp từ CSDL CoordinationDB
+            <div className="hero-card-title">
+              <span>Thống kê trực tiếp</span>
+              <span className="hero-live-dot">Đồng bộ</span>
             </div>
-            <div className="grid-2" style={{ gap: 12 }}>
-              <div style={{ background: 'rgba(255,255,255,0.08)', padding: 14, borderRadius: 12 }}>
-                <div style={{ fontSize: '1.55rem', fontWeight: 800 }}>
-                  <CountUpNumber value={items.length} />
+            <div className="hero-bento-asymmetric">
+              <div className="hero-bento-anchor">
+                <div>
+                  <div className="hero-bento-value">
+                    <CountUpNumber value={totalAvailable} />
+                  </div>
+                  <div className="hero-bento-label">Đơn vị vật tư tồn khả dụng trong kho</div>
                 </div>
-                <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.78)' }}>Danh mục vật tư</div>
+                <div className="hero-bento-anchor-icon">
+                  <Warehouse size={24} strokeWidth={1.75} />
+                </div>
               </div>
-              <div style={{ background: 'rgba(255,255,255,0.08)', padding: 14, borderRadius: 12 }}>
-                <div style={{ fontSize: '1.55rem', fontWeight: 800, color: '#9AE6B4' }}>
-                  <CountUpNumber value={totalAvailable} />
+
+              <div className="hero-bento-subrow">
+                <div className="hero-bento-item">
+                  <div className="hero-bento-icon">
+                    <Package size={18} strokeWidth={1.75} />
+                  </div>
+                  <div className="hero-bento-value">
+                    <CountUpNumber value={items.length} />
+                  </div>
+                  <div className="hero-bento-label">Danh mục vật tư</div>
                 </div>
-                <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.78)' }}>Đơn vị tồn khả dụng</div>
-              </div>
-              <div style={{ background: 'rgba(255,255,255,0.08)', padding: 14, borderRadius: 12 }}>
-                <div style={{ fontSize: '1.55rem', fontWeight: 800, color: '#90CDF4' }}>
-                  <CountUpNumber value={services.length} />
+
+                <div className="hero-bento-item">
+                  <div className="hero-bento-icon warm">
+                    <HeartHandshake size={18} strokeWidth={1.75} />
+                  </div>
+                  <div className="hero-bento-value">
+                    <CountUpNumber value={services.length} />
+                  </div>
+                  <div className="hero-bento-label">Dịch vụ xã hội</div>
                 </div>
-                <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.78)' }}>Dịch vụ xã hội mở</div>
-              </div>
-              <div style={{ background: 'rgba(255,255,255,0.08)', padding: 14, borderRadius: 12 }}>
-                <div style={{ fontSize: '1.55rem', fontWeight: 800, color: '#F0CC55' }}>
-                  <CountUpNumber value={points.length} />
+
+                <div className="hero-bento-item">
+                  <div className="hero-bento-icon info">
+                    <MapPin size={18} strokeWidth={1.75} />
+                  </div>
+                  <div className="hero-bento-value">
+                    <CountUpNumber value={points.length} />
+                  </div>
+                  <div className="hero-bento-label">Điểm tập kết</div>
                 </div>
-                <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.78)' }}>Điểm tập kết</div>
               </div>
             </div>
           </div>
@@ -168,36 +190,74 @@ export default function PublicPortalPage() {
 
       <section id="catalog" className="portal-section">
         <div className="portal-panel">
-          <div className="page-header" style={{ marginBottom: 16 }}>
+          <div className="page-header" style={{ marginBottom: 18 }}>
             <div>
               <h1>Danh mục vật tư &amp; Tồn kho hiện có</h1>
-              <p>Đồng bộ trực tiếp với bảng items và tồn kho thực tế từ quyên góp đã duyệt</p>
+              <p>Đồng bộ trực tiếp với tồn kho thực tế từ các nguồn quyên góp đã được kiểm duyệt</p>
             </div>
             {!isAuthenticated && (
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => setModalTab('login')}>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setModalTab('login')}>
                 Đăng nhập để yêu cầu / trao tặng
               </button>
             )}
           </div>
 
+          {categoryNames.length > 1 && (
+            <div className="filter-pills">
+              <button
+                type="button"
+                className={`filter-pill ${activeCategory === 'ALL' ? 'active' : ''}`}
+                onClick={() => setActiveCategory('ALL')}
+              >
+                Tất cả ({items.length})
+              </button>
+              {categoryNames.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`filter-pill ${activeCategory === cat ? 'active' : ''}`}
+                  onClick={() => setActiveCategory(cat)}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
+
           {loading ? (
-            <p>Đang tải danh mục vật tư...</p>
+            <p style={{ color: 'var(--text-light)' }}>Đang tải danh mục vật tư...</p>
           ) : (
             <div className="grid-3">
-              {items.map((item) => {
+              {filteredItems.map((item) => {
                 const stock = stockMap.get(String(item.id));
                 const available = Number(stock?.available || 0);
+                const stockPct = available > 0 ? Math.max(12, Math.min(100, Math.round((available / maxAvailable) * 100))) : 0;
+                const stockBadgeClass = available <= 0 ? 'badge-danger' : available <= 10 ? 'badge-warning' : 'badge-success';
+                const stockBadgeText =
+                  available <= 0
+                    ? 'Hết'
+                    : available <= 10
+                      ? `Sắp hết (${formatQty(available)} ${item.unit?.symbol || ''})`
+                      : `Còn (${formatQty(available)} ${item.unit?.symbol || ''})`;
                 return (
-                  <div key={item.id} className="card" style={{ marginBottom: 0 }}>
-                    <div className="card-body">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-                        <span className="badge badge-info">{item.category?.name || 'Vật tư'}</span>
-                        <span className={`badge ${available > 0 ? 'badge-success' : 'badge-warning'}`}>
-                          {available > 0 ? `Còn ${formatQty(available)} ${item.unit?.symbol || ''}` : 'Chờ bổ sung'}
-                        </span>
-                      </div>
-                      <h3 style={{ fontSize: '1rem', color: 'var(--navy-mid)', marginBottom: 6 }}>{item.name}</h3>
-                      <p style={{ fontSize: '0.85rem', color: 'var(--text-light)' }}>{item.description || 'Vật tư an sinh thiết yếu'}</p>
+                  <div key={item.id} className="portal-item-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span className="badge badge-navy">{item.category?.name || 'Vật tư'}</span>
+                      <span className={`badge ${stockBadgeClass}`}>
+                        {stockBadgeText}
+                      </span>
+                    </div>
+                    <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-dark)', marginTop: 2 }}>
+                      {item.name}
+                    </h3>
+                    <p style={{ fontSize: '0.84rem', color: 'var(--text-light)', flex: 1 }}>
+                      {item.description || 'Vật tư an sinh thiết yếu'}
+                    </p>
+                    <div className="stock-bar-track">
+                      <div
+                        className={`stock-bar-fill ${available <= 10 ? 'empty' : ''}`}
+                        style={{ width: `${available > 0 ? stockPct : 0}%` }}
+                      />
                     </div>
                   </div>
                 );
@@ -209,10 +269,10 @@ export default function PublicPortalPage() {
 
       <section id="services" className="portal-section">
         <div className="portal-panel">
-          <div className="page-header" style={{ marginBottom: 16 }}>
+          <div className="page-header" style={{ marginBottom: 20 }}>
             <div>
               <h1>Danh mục dịch vụ xã hội</h1>
-              <p>Người dân có thể đăng nhập để gửi yêu cầu đăng ký sử dụng dịch vụ an sinh</p>
+              <p>Người dân có thể đăng nhập để gửi yêu cầu đăng ký sử dụng các dịch vụ an sinh</p>
             </div>
           </div>
           {services.length === 0 ? (
@@ -220,17 +280,35 @@ export default function PublicPortalPage() {
           ) : (
             <div className="grid-3">
               {services.map((svc) => (
-                <div key={svc.id} className="card" style={{ marginBottom: 0 }}>
-                  <div className="card-body">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                      <span className="badge badge-info">{svc.serviceType}</span>
-                      <span className="badge badge-success">{svc.status}</span>
-                    </div>
-                    <h3 style={{ fontSize: '1rem', color: 'var(--navy-mid)', marginBottom: 6 }}>{svc.name}</h3>
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-light)', marginBottom: 8 }}>{svc.description || '—'}</p>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-mid)' }}>
-                      Khu vực: {svc.serviceArea || 'Toàn địa bàn'} · 📞 {svc.contactPhone || '—'}
-                    </div>
+                <div key={svc.id} className="portal-item-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span className="badge badge-info">{svc.serviceType}</span>
+                    <span className="badge badge-success">{svc.status}</span>
+                  </div>
+                  <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-dark)', marginTop: 2 }}>
+                    {svc.name}
+                  </h3>
+                  <p style={{ fontSize: '0.84rem', color: 'var(--text-light)' }}>{svc.description || '—'}</p>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: 12,
+                      marginTop: 'auto',
+                      paddingTop: 10,
+                      borderTop: '1px solid var(--bg-subtle)',
+                      fontSize: '0.8rem',
+                      color: 'var(--text-mid)',
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <MapPin size={14} strokeWidth={1.75} style={{ color: 'var(--primary)' }} />
+                      {svc.serviceArea || 'Toàn địa bàn'}
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Phone size={14} strokeWidth={1.75} style={{ color: 'var(--accent)' }} />
+                      {svc.contactPhone || '—'}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -239,17 +317,67 @@ export default function PublicPortalPage() {
         </div>
       </section>
 
-      <section id="hubs" className="portal-section" style={{ paddingBottom: 48 }}>
+      <section id="hubs" className="portal-section" style={{ marginBottom: 72 }}>
         <div className="portal-panel">
-          <div className="page-header" style={{ marginBottom: 16 }}>
+          <div className="page-header" style={{ marginBottom: 20 }}>
             <div>
               <h1>Bản đồ điểm tập kết &amp; điều phối</h1>
-              <p>Địa bàn Quận Ngũ Hành Sơn, TP. Đà Nẵng (dữ liệu từ bảng collection_points)</p>
+              <p>Địa bàn Quận Ngũ Hành Sơn, TP. Đà Nẵng</p>
             </div>
           </div>
           <CollectionPointsMap points={points} />
         </div>
       </section>
+
+      <footer className="portal-footer">
+        <div className="portal-footer-inner">
+          <div className="portal-footer-col">
+            <a href="#top" className="brand-link" aria-label="CoordSystem">
+              <img src="/assets/logo-transparent.png" alt="CoordSystem" />
+            </a>
+            <p className="portal-footer-desc">
+              Hệ thống điều phối nguồn lực an sinh xã hội cấp xã / phường — kết nối minh bạch giữa người dân, nhà hảo tâm và đội ngũ điều phối.
+            </p>
+          </div>
+
+          <div className="portal-footer-col">
+            <h4>Điều hướng nhanh</h4>
+            <ul className="portal-footer-links">
+              <li><a href="#top">Trang chủ</a></li>
+              <li><a href="#catalog">Vật tư trong kho</a></li>
+              <li><a href="#services">Dịch vụ xã hội</a></li>
+              <li><a href="#hubs">Điểm tập kết</a></li>
+            </ul>
+          </div>
+
+          <div className="portal-footer-col">
+            <h4>Thông tin liên hệ</h4>
+            <ul className="portal-footer-contact">
+              <li>
+                <MapPin size={15} strokeWidth={1.75} />
+                <span>Quận Ngũ Hành Sơn, TP. Đà Nẵng</span>
+              </li>
+              <li>
+                <Phone size={15} strokeWidth={1.75} />
+                <span>Đường dây nóng: 0236 3969 115</span>
+              </li>
+              <li>
+                <Mail size={15} strokeWidth={1.75} />
+                <span>lienhe@coordsystem.vn</span>
+              </li>
+              <li>
+                <Clock size={15} strokeWidth={1.75} />
+                <span>Trực điều phối: 07:30 – 17:30 (Thứ 2 – Thứ 7)</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="portal-footer-bottom">
+          <span>© {new Date().getFullYear()} CoordSystem — Hệ Thống Điều Phối Nguồn Lực An Sinh Xã Hội.</span>
+          <span>Quận Ngũ Hành Sơn, TP. Đà Nẵng</span>
+        </div>
+      </footer>
 
       {modalTab && (
         <AuthModal

@@ -7,6 +7,12 @@ import com.coordinationsystem.repository.UserRepository;
 import com.coordinationsystem.repository.DonationItemRepository;
 import com.coordinationsystem.repository.SupplyMovementRepository;
 import com.coordinationsystem.repository.ItemRepository;
+import com.coordinationsystem.repository.CategoryRepository;
+import com.coordinationsystem.repository.UnitRepository;
+import com.coordinationsystem.repository.DonationImageRepository;
+import com.coordinationsystem.model.Category;
+import com.coordinationsystem.model.Item;
+import com.coordinationsystem.model.Unit;
 import com.coordinationsystem.model.SupplyMovement;
 import com.coordinationsystem.dtorequest.CreateDonationRequest;
 import org.springframework.beans.BeanWrapperImpl;
@@ -25,14 +31,22 @@ public class DonationService {
     private final DonationItemRepository donationItems;
     private final SupplyMovementRepository movements;
     private final ItemRepository items;
+    private final CategoryRepository categories;
+    private final UnitRepository units;
+    private final DonationImageRepository donationImages;
 
     public DonationService(DonationRepository repository, UserRepository users, DonationItemRepository donationItems,
-                           SupplyMovementRepository movements, ItemRepository items) {
+                           SupplyMovementRepository movements, ItemRepository items,
+                           CategoryRepository categories, UnitRepository units,
+                           DonationImageRepository donationImages) {
         this.repository = repository;
         this.users = users;
         this.donationItems = donationItems;
         this.movements = movements;
         this.items = items;
+        this.categories = categories;
+        this.units = units;
+        this.donationImages = donationImages;
     }
 
     public List<Donation> getAll() {
@@ -64,7 +78,7 @@ public class DonationService {
             var lines = command.items().stream().map(input -> {
                 var line = new com.coordinationsystem.model.DonationItem();
                 line.setDonation(savedDonation);
-                line.setItem(items.findById(input.itemId()).orElseThrow(() -> new NotFoundException("Không tìm thấy vật tư: " + input.itemId())));
+                line.setItem(resolveOrCreateItem(input));
                 line.setOfferedQuantity(input.offeredQuantity());
                 line.setAcceptedQuantity(java.math.BigDecimal.ZERO);
                 line.setReservedQuantity(java.math.BigDecimal.ZERO);
@@ -76,6 +90,46 @@ public class DonationService {
             donationItems.saveAll(lines);
         }
         return savedDonation;
+    }
+
+    private Item resolveOrCreateItem(CreateDonationRequest.Line input) {
+        if (input.itemId() != null) {
+            return items.findById(input.itemId())
+                    .orElseThrow(() -> new NotFoundException("Không tìm thấy vật tư: " + input.itemId()));
+        }
+        String customName = input.customItemName() == null ? "" : input.customItemName().trim();
+        if (customName.isEmpty()) {
+            throw new com.coordinationsystem.exception.BadRequestException("Vui lòng chọn hoặc nhập tên vật tư trao tặng");
+        }
+        return items.findFirstByNameIgnoreCase(customName).orElseGet(() -> {
+            List<Category> allCategories = categories.findAll();
+            Category defaultCategory = allCategories.stream()
+                    .filter(c -> c.getName() != null && (c.getName().toLowerCase().contains("khác") || c.getName().toLowerCase().contains("nhu yếu")))
+                    .findFirst()
+                    .orElseGet(() -> allCategories.stream().findFirst()
+                            .orElseThrow(() -> new com.coordinationsystem.exception.BadRequestException("Chưa có danh mục vật tư trong hệ thống")));
+
+            Unit unit;
+            if (input.unitId() != null) {
+                unit = units.findById(input.unitId())
+                        .orElseThrow(() -> new NotFoundException("Không tìm thấy đơn vị tính: " + input.unitId()));
+            } else {
+                List<Unit> allUnits = units.findAll();
+                unit = allUnits.stream()
+                        .filter(u -> u.getUnitName() != null && (u.getUnitName().equalsIgnoreCase("Cái") || u.getUnitName().equalsIgnoreCase("Phần")))
+                        .findFirst()
+                        .orElseGet(() -> allUnits.stream().findFirst()
+                                .orElseThrow(() -> new com.coordinationsystem.exception.BadRequestException("Chưa có đơn vị tính trong hệ thống")));
+            }
+
+            Item created = new Item();
+            created.setName(customName);
+            created.setCategory(defaultCategory);
+            created.setUnit(unit);
+            created.setDescription("Vật tư do người dân đề xuất khi trao tặng");
+            created.setStatus("ACTIVE");
+            return items.save(created);
+        });
     }
 
     public List<Donation> getMine(String email) {
@@ -120,13 +174,21 @@ public class DonationService {
         if (!"PENDING".equals(donation.getStatus())) {
             throw new com.coordinationsystem.exception.ConflictException("Chỉ có thể duyệt quyên góp đang chờ xử lý");
         }
-        donation.setStatus(approve ? "APPROVED" : "REJECTED");
+        var lines = donationItems.findByDonation_Id(id);
+        if (!approve) {
+            donationImages.deleteByDonation_Id(id);
+            if (!lines.isEmpty()) {
+                donationItems.deleteAll(lines);
+            }
+            repository.delete(donation);
+            return null;
+        }
+
+        donation.setStatus("APPROVED");
         donation.setApprovedBy(users.findByEmailIgnoreCase(reviewerEmail)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy người duyệt")));
         donation.setApprovedAt(LocalDateTime.now());
-        if (approve) {
-            var lines = donationItems.findByDonation_Id(id);
-            if (lines.isEmpty()) throw new com.coordinationsystem.exception.ConflictException("Quyên góp chưa có vật tư");
+        if (!lines.isEmpty()) {
             lines.forEach(line -> {
                 line.setAcceptedQuantity(line.getOfferedQuantity());
                 line.setStatus("ACCEPTED");

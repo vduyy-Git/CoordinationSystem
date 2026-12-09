@@ -1,11 +1,24 @@
 import React, { useEffect, useState } from 'react';
+import { Eye, XCircle } from 'lucide-react';
 import { catalogApi, donationApi, profileApi } from '../../api/endpoints';
 import { StatusBadge } from '../../components/StatusBadge';
+import RowActionMenu from '../../components/RowActionMenu';
 import { DONATION_TYPE_LABELS, formatDate, formatQty } from '../../utils/format';
+
+function normalizeText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
 
 export default function UserDonationsPage() {
   const [donations, setDonations] = useState([]);
   const [itemsCatalog, setItemsCatalog] = useState([]);
+  const [unitsCatalog, setUnitsCatalog] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -14,7 +27,10 @@ export default function UserDonationsPage() {
   const [pickupAddress, setPickupAddress] = useState('');
   const [donationType, setDonationType] = useState('DONATED');
   const [note, setNote] = useState('');
-  const [lines, setLines] = useState([{ itemId: '', offeredQuantity: 10, itemCondition: 'NEW' }]);
+  const [lines, setLines] = useState([
+    { itemId: '', itemName: '', unitId: '', offeredQuantity: 10, itemCondition: 'NEW' },
+  ]);
+  const [openSuggestIdx, setOpenSuggestIdx] = useState(null);
   const [imageUrl, setImageUrl] = useState('');
 
   const [detail, setDetail] = useState(null);
@@ -23,18 +39,17 @@ export default function UserDonationsPage() {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [donRows, catRows, prof] = await Promise.all([
+      const [donRows, catRows, unitRows, prof] = await Promise.all([
         donationApi.mine(),
         catalogApi.items(),
+        catalogApi.units().catch(() => []),
         profileApi.get().catch(() => null),
       ]);
       setDonations(donRows);
       setItemsCatalog(catRows);
+      setUnitsCatalog(Array.isArray(unitRows) ? unitRows : []);
       if (!pickupAddress && prof?.address) {
         setPickupAddress([prof.address, prof.ward].filter(Boolean).join(', '));
-      }
-      if (catRows.length > 0 && lines[0]?.itemId === '') {
-        setLines([{ itemId: String(catRows[0].id), offeredQuantity: 10, itemCondition: 'NEW' }]);
       }
     } catch (err) {
       setError(err.message);
@@ -47,18 +62,56 @@ export default function UserDonationsPage() {
     loadAll();
   }, []);
 
+  const defaultUnitId = unitsCatalog[0]?.id ? String(unitsCatalog[0].id) : '';
+
   const addLine = () => {
-    const firstId = itemsCatalog[0]?.id ? String(itemsCatalog[0].id) : '';
-    setLines([...lines, { itemId: firstId, offeredQuantity: 5, itemCondition: 'NEW' }]);
+    setLines([
+      ...lines,
+      { itemId: '', itemName: '', unitId: defaultUnitId, offeredQuantity: 5, itemCondition: 'NEW' },
+    ]);
   };
 
   const removeLine = (idx) => {
     if (lines.length <= 1) return;
     setLines(lines.filter((_, i) => i !== idx));
+    if (openSuggestIdx === idx) setOpenSuggestIdx(null);
   };
 
-  const updateLine = (idx, field, value) => {
-    setLines(lines.map((l, i) => (i === idx ? { ...l, [field]: value } : l)));
+  const updateLine = (idx, patch) => {
+    setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+  };
+
+  const handleItemInputChange = (idx, rawValue) => {
+    const exact = itemsCatalog.find(
+      (item) => normalizeText(item.name) === normalizeText(rawValue)
+    );
+    updateLine(idx, {
+      itemName: rawValue,
+      itemId: exact ? String(exact.id) : '',
+      unitId: exact?.unit?.id ? String(exact.unit.id) : lines[idx]?.unitId || defaultUnitId,
+    });
+    setOpenSuggestIdx(idx);
+  };
+
+  const selectSuggestion = (idx, item) => {
+    updateLine(idx, {
+      itemId: String(item.id),
+      itemName: item.name,
+      unitId: item.unit?.id ? String(item.unit.id) : defaultUnitId,
+    });
+    setOpenSuggestIdx(null);
+  };
+
+  const getSuggestions = (query) => {
+    const q = normalizeText(query);
+    if (!q) return itemsCatalog.slice(0, 8);
+    return itemsCatalog
+      .filter(
+        (item) =>
+          normalizeText(item.name).includes(q) ||
+          normalizeText(item.category?.name).includes(q)
+      )
+      .slice(0, 8);
   };
 
   const handleSubmit = async (e) => {
@@ -68,15 +121,33 @@ export default function UserDonationsPage() {
     setBusy(true);
     try {
       const validLines = lines
-        .filter((l) => l.itemId && Number(l.offeredQuantity) > 0)
-        .map((l) => ({
-          itemId: Number(l.itemId),
-          offeredQuantity: Number(l.offeredQuantity),
-          itemCondition: l.itemCondition || 'NEW',
-        }));
+        .filter((l) => (l.itemId || l.itemName.trim()) && Number(l.offeredQuantity) > 0)
+        .map((l) => {
+          const matched =
+            l.itemId
+              ? itemsCatalog.find((it) => String(it.id) === String(l.itemId))
+              : itemsCatalog.find((it) => normalizeText(it.name) === normalizeText(l.itemName));
+
+          if (matched) {
+            return {
+              itemId: Number(matched.id),
+              offeredQuantity: Number(l.offeredQuantity),
+              itemCondition: l.itemCondition || 'NEW',
+            };
+          }
+          return {
+            itemId: null,
+            customItemName: l.itemName.trim(),
+            unitId: l.unitId ? Number(l.unitId) : null,
+            offeredQuantity: Number(l.offeredQuantity),
+            itemCondition: l.itemCondition || 'NEW',
+          };
+        });
+
       if (validLines.length === 0) {
-        throw new Error('Vui lòng chọn ít nhất 1 vật tư trao tặng.');
+        throw new Error('Vui lòng chọn hoặc nhập ít nhất 1 vật tư trao tặng.');
       }
+
       const created = await donationApi.create({
         pickupAddress: pickupAddress.trim(),
         donationType,
@@ -88,7 +159,7 @@ export default function UserDonationsPage() {
       }
       setNote('');
       setImageUrl('');
-      setLines([{ itemId: itemsCatalog[0]?.id ? String(itemsCatalog[0].id) : '', offeredQuantity: 10, itemCondition: 'NEW' }]);
+      setLines([{ itemId: '', itemName: '', unitId: defaultUnitId, offeredQuantity: 10, itemCondition: 'NEW' }]);
       setMessage(`Đã tạo phiếu trao tặng ${created.donationCode}. Điều phối viên sẽ kiểm duyệt và nhập kho.`);
       await loadAll();
     } catch (err) {
@@ -147,7 +218,7 @@ export default function UserDonationsPage() {
       {error && <div className="alert alert-error">{error}</div>}
       {message && <div className="alert alert-success">{message}</div>}
 
-      <div className="card">
+      <div className="card" style={{ overflow: 'visible' }}>
         <div className="card-header">
           <div className="card-title">+ Đăng ký trao tặng vật tư mới</div>
         </div>
@@ -196,48 +267,104 @@ export default function UserDonationsPage() {
 
             <div style={{ marginBottom: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <label className="form-label" style={{ margin: 0 }}>Danh sách vật tư trao tặng *</label>
-                <button type="button" className="btn btn-outline btn-sm" onClick={addLine}>+ Thêm dòng vật tư</button>
-              </div>
-              {lines.map((line, idx) => (
-                <div key={idx} className="form-grid" style={{ gap: 10, marginBottom: 8, alignItems: 'end' }}>
-                  <select
-                    className="form-control"
-                    value={line.itemId}
-                    onChange={(e) => updateLine(idx, 'itemId', e.target.value)}
-                    required
-                  >
-                    <option value="">-- Chọn vật tư --</option>
-                    {itemsCatalog.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} ({item.unit?.symbol || 'đv'})
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    min="1"
-                    step="1"
-                    className="form-control"
-                    value={line.offeredQuantity}
-                    onChange={(e) => updateLine(idx, 'offeredQuantity', e.target.value)}
-                    required
-                  />
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <select
-                      className="form-control"
-                      value={line.itemCondition}
-                      onChange={(e) => updateLine(idx, 'itemCondition', e.target.value)}
-                    >
-                      <option value="NEW">Mới 100%</option>
-                      <option value="GOOD">Còn tốt / Sử dụng tốt</option>
-                    </select>
-                    {lines.length > 1 && (
-                      <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(idx)}>Xóa</button>
-                    )}
+                <div>
+                  <label className="form-label" style={{ margin: 0 }}>Danh sách vật tư trao tặng *</label>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-light)' }}>
+                    Chọn từ danh sách gợi ý hoặc gõ trực tiếp tên vật tư mới bạn muốn trao tặng
                   </div>
                 </div>
-              ))}
+                <button type="button" className="btn btn-outline btn-sm" onClick={addLine}>+ Thêm dòng vật tư</button>
+              </div>
+
+              {lines.map((line, idx) => {
+                const suggestions = getSuggestions(line.itemName);
+                const selectedCatalogItem = line.itemId
+                  ? itemsCatalog.find((it) => String(it.id) === String(line.itemId))
+                  : null;
+                const isCustomNew = Boolean(line.itemName.trim() && !selectedCatalogItem);
+
+                return (
+                  <div key={idx} className="donation-line-row">
+                    <div className="combobox-wrap">
+                      <input
+                        className="form-control"
+                        value={line.itemName}
+                        onFocus={() => setOpenSuggestIdx(idx)}
+                        onBlur={() => setTimeout(() => setOpenSuggestIdx((cur) => (cur === idx ? null : cur)), 160)}
+                        onChange={(e) => handleItemInputChange(idx, e.target.value)}
+                        placeholder="Nhập hoặc chọn vật tư (VD: Gạo, Mì gói, Chăn mền...)"
+                        autoComplete="off"
+                        required
+                      />
+                      {openSuggestIdx === idx && (
+                        <div className="combobox-dropdown">
+                          {suggestions.length > 0 && (
+                            <>
+                              <div className="combobox-section-label">Gợi ý vật tư trong kho</div>
+                              {suggestions.map((item) => (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  className={`combobox-option ${String(line.itemId) === String(item.id) ? 'selected' : ''}`}
+                                  onMouseDown={(e) => {
+                                    e.preventDefault();
+                                    selectSuggestion(idx, item);
+                                  }}
+                                >
+                                  <span>{item.name}</span>
+                                  <span className="combobox-option-meta">
+                                    {item.unit?.symbol || 'đv'}
+                                  </span>
+                                </button>
+                              ))}
+                            </>
+                          )}
+                          {isCustomNew && (
+                            <button
+                              type="button"
+                              className="combobox-option combobox-option-new"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setOpenSuggestIdx(null);
+                              }}
+                            >
+                              <span>+ Dùng vật tư mới: <strong>“{line.itemName.trim()}”</strong></span>
+                            </button>
+                          )}
+                          {suggestions.length === 0 && !isCustomNew && (
+                            <div className="combobox-empty">Gõ tên vật tư bạn muốn trao tặng...</div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      className="form-control"
+                      value={line.offeredQuantity}
+                      onChange={(e) => updateLine(idx, { offeredQuantity: e.target.value })}
+                      placeholder="Số lượng"
+                      required
+                    />
+
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <select
+                        className="form-control"
+                        value={line.itemCondition}
+                        onChange={(e) => updateLine(idx, { itemCondition: e.target.value })}
+                      >
+                        <option value="NEW">Mới 100%</option>
+                        <option value="GOOD">Còn tốt / Sử dụng tốt</option>
+                      </select>
+                      {lines.length > 1 && (
+                        <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(idx)}>Xóa</button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             <button type="submit" className="btn btn-gold" disabled={busy}>
@@ -276,15 +403,19 @@ export default function UserDonationsPage() {
                     <td>{d.pickupAddress}</td>
                     <td><StatusBadge status={d.status} /></td>
                     <td>{formatDate(d.createdAt)}</td>
-                    <td style={{ display: 'flex', gap: 6 }}>
-                      <button type="button" className="btn btn-outline btn-sm" onClick={() => openDetail(d)}>
-                        Chi tiết &amp; Ảnh
-                      </button>
-                      {d.status === 'PENDING' && (
-                        <button type="button" className="btn btn-danger btn-sm" onClick={() => handleCancel(d.id)}>
-                          Hủy
-                        </button>
-                      )}
+                    <td>
+                      <RowActionMenu
+                        actions={[
+                          { label: 'Chi tiết & Ảnh', icon: Eye, variant: 'primary', onClick: () => openDetail(d) },
+                          d.status === 'PENDING' && {
+                            label: 'Hủy phiếu',
+                            icon: XCircle,
+                            variant: 'danger',
+                            dividerBefore: true,
+                            onClick: () => handleCancel(d.id),
+                          },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))

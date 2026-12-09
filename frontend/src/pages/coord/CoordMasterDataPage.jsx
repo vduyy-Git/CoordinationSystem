@@ -81,16 +81,13 @@ export default function CoordMasterDataPage() {
 
       <div className="tabs-bar">
         <button type="button" className={`tab-btn ${tab === 'inventory' ? 'active' : ''}`} onClick={() => setTab('inventory')}>
-          📦 Tồn kho &amp; Biến động ({inventory.length})
+          Tồn kho &amp; Biến động ({inventory.length})
         </button>
         <button type="button" className={`tab-btn ${tab === 'catalog' ? 'active' : ''}`} onClick={() => setTab('catalog')}>
-          🏷️ Vật tư, Danh mục &amp; Đơn vị ({items.length})
+          Vật tư, Danh mục &amp; Đơn vị ({items.length})
         </button>
         <button type="button" className={`tab-btn ${tab === 'points' ? 'active' : ''}`} onClick={() => setTab('points')}>
-          📍 Điểm tập kết ({points.length})
-        </button>
-        <button type="button" className={`tab-btn ${tab === 'partners' ? 'active' : ''}`} onClick={() => setTab('partners')}>
-          🚛 Đối tác vận chuyển ({partners.length})
+          Điểm tập kết ({points.length})
         </button>
       </div>
 
@@ -105,9 +102,7 @@ export default function CoordMasterDataPage() {
                     <th>Vật tư</th>
                     <th>Danh mục</th>
                     <th>Đơn vị</th>
-                    <th>Đã tiếp nhận</th>
                     <th>Đang giữ chỗ</th>
-                    <th>Đã giao</th>
                     <th>Còn khả dụng</th>
                   </tr>
                 </thead>
@@ -117,9 +112,7 @@ export default function CoordMasterDataPage() {
                       <td><strong>{row.itemName}</strong></td>
                       <td>{row.category || '—'}</td>
                       <td>{row.unit || '—'}</td>
-                      <td>{formatQty(row.accepted)}</td>
                       <td>{formatQty(row.reserved)}</td>
-                      <td>{formatQty(row.delivered)}</td>
                       <td><strong style={{ color: 'var(--moss-dark)' }}>{formatQty(row.available)}</strong></td>
                     </tr>
                   ))}
@@ -357,51 +350,6 @@ export default function CoordMasterDataPage() {
                       <td><StatusBadge status={p.status} /></td>
                       <td>
                         <button type="button" className="btn btn-danger btn-sm" onClick={() => window.confirm('Xóa điểm tập kết?') && runAction(() => masterDataApi.deletePoint(p.id), 'Đã xóa điểm tập kết.')}>Xóa</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </>
-      )}
-
-      {tab === 'partners' && (
-        <>
-          <div className="card">
-            <div className="card-header"><div className="card-title">+ Thêm đối tác vận chuyển</div></div>
-            <div className="card-body">
-              <form onSubmit={(e) => {
-                e.preventDefault();
-                runAction(async () => {
-                  await masterDataApi.createPartner(partnerForm);
-                  setPartnerForm({ partnerName: '', phone: '', website: '', status: 'ACTIVE' });
-                }, 'Đã thêm đối tác vận chuyển.');
-              }}>
-                <div className="form-grid">
-                  <input className="form-control" placeholder="Tên đối tác *" value={partnerForm.partnerName} onChange={(e) => setPartnerForm({ ...partnerForm, partnerName: e.target.value })} required />
-                  <input className="form-control" placeholder="Số điện thoại" value={partnerForm.phone} onChange={(e) => setPartnerForm({ ...partnerForm, phone: e.target.value })} />
-                  <input className="form-control" placeholder="Website" value={partnerForm.website} onChange={(e) => setPartnerForm({ ...partnerForm, website: e.target.value })} />
-                </div>
-                <button type="submit" className="btn btn-primary btn-sm" style={{ marginTop: 12 }}>Thêm đối tác</button>
-              </form>
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead><tr><th>Tên đối tác</th><th>Điện thoại</th><th>Website</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-                <tbody>
-                  {partners.map((p) => (
-                    <tr key={p.id}>
-                      <td><strong>{p.partnerName}</strong></td>
-                      <td>{p.phone || '—'}</td>
-                      <td>{p.website || '—'}</td>
-                      <td><StatusBadge status={p.status} /></td>
-                      <td>
-                        <button type="button" className="btn btn-danger btn-sm" onClick={() => window.confirm('Xóa đối tác?') && runAction(() => masterDataApi.deletePartner(p.id), 'Đã xóa đối tác.')}>Xóa</button>
                       </td>
                     </tr>
                   ))}

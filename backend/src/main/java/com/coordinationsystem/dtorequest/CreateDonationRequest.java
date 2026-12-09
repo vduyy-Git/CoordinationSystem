@@ -13,6 +13,9 @@ public record CreateDonationRequest(@NotBlank @Size(max = 500) String pickupAddr
                                     @NotBlank @Size(max = 30) String donationType,
                                     @Size(max = 10000) String note,
                                     @Valid List<Line> items) {
-    public record Line(@NotNull Long itemId, @NotNull @Positive @Digits(integer = 10, fraction = 2) BigDecimal offeredQuantity,
+    public record Line(Long itemId,
+                       @Size(max = 150) String customItemName,
+                       Long unitId,
+                       @NotNull @Positive @Digits(integer = 10, fraction = 2) BigDecimal offeredQuantity,
                        @Size(max = 50) String itemCondition) { }
 }
