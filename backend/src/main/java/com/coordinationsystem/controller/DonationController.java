@@ -71,8 +71,10 @@ public class DonationController {
 
     @PostMapping("/{id}/reject")
     @PreAuthorize("hasAnyRole('ADMIN', 'COORDINATOR')")
-    public ApiResponse<Donation> reject(@PathVariable Long id, Authentication authentication) {
-        return ApiResponse.success("Đã từ chối và xóa yêu cầu trao tặng", service.decide(id, authentication.getName(), false));
+    public ApiResponse<Donation> reject(@PathVariable Long id, Authentication authentication,
+                                      @RequestBody(required = false) java.util.Map<String, String> body) {
+        String reason = body != null ? body.get("reason") : null;
+        return ApiResponse.success("Đã từ chối yêu cầu trao tặng", service.decide(id, authentication.getName(), false, reason));
     }
 
     @PostMapping("/{id}/cancel")

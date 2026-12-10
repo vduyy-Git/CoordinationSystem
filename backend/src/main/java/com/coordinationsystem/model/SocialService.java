@@ -27,6 +27,9 @@ public class SocialService {
     @Column(name = "contact_phone", length = 20)
     private String contactPhone;
 
+    @Column(name = "available_quantity", nullable = false)
+    private Integer availableQuantity = 10;
+
     @Column(nullable = false, length = 30)
     private String status = "ACTIVE";
 }

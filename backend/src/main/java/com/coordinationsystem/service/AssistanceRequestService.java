@@ -166,6 +166,10 @@ public class AssistanceRequestService {
     }
 
     public AssistanceRequest decide(Long id, String reviewerEmail, boolean approve) {
+        return decide(id, reviewerEmail, approve, null);
+    }
+
+    public AssistanceRequest decide(Long id, String reviewerEmail, boolean approve, String reason) {
         expireOverduePickups();
         AssistanceRequest request = repository.findLockedById(id)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy dữ liệu với id: " + id));
@@ -179,6 +183,11 @@ public class AssistanceRequestService {
 
         if (!approve) {
             request.setStatus("REJECTED");
+            if (reason != null && !reason.isBlank()) {
+                String cleanReason = reason.trim();
+                String base = request.getDescription() == null ? "" : request.getDescription().trim();
+                request.setDescription(base.isEmpty() ? "[Lý do từ chối: " + cleanReason + "]" : base + " | [Lý do từ chối: " + cleanReason + "]");
+            }
             return repository.save(request);
         }
 

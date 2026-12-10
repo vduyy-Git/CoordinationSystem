@@ -84,13 +84,18 @@ const ROUTE_META = {
     icon: Warehouse,
   },
   '/coord/service-registrations': {
-    title: 'Duyệt đăng ký dịch vụ xã hội',
-    subtitle: 'Tiếp nhận và cập nhật trạng thái xử lý hồ sơ đăng ký dịch vụ an sinh',
+    title: 'Thêm dịch vụ & Thiết bị',
+    subtitle: 'Tự thêm và quản lý dịch vụ xã hội, thiết bị hỗ trợ theo nhu cầu người dân',
     icon: Stethoscope,
   },
   '/coord/reports': {
     title: 'Báo cáo & Xuất CSV',
     subtitle: 'Tổng hợp số liệu điều phối và xuất báo cáo định dạng CSV',
+    icon: BarChart3,
+  },
+  '/admin/statistics': {
+    title: 'Thống kê toàn hệ thống',
+    subtitle: 'Tổng hợp bao quát tài khoản, yêu cầu, quyên góp, kho vận và dịch vụ toàn hệ thống',
     icon: BarChart3,
   },
   '/admin/accounts': {
@@ -158,7 +163,14 @@ export default function AppLayout() {
     <div className="workspace-layout">
       <aside className="workspace-sidebar">
         <div className="sidebar-brand">
-          <img src="/assets/logo-dark-text.png" alt="CoordSystem" />
+          <img
+            src="/assets/logo-dark-text.png"
+            alt="CoordSystem"
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = '/assets/logo-icon.png';
+            }}
+          />
         </div>
 
         <nav className="sidebar-menu">
@@ -167,13 +179,13 @@ export default function AppLayout() {
               <div className="sidebar-role-group" style={{ marginTop: 4 }}>
                 <span>Quản trị</span>
               </div>
+              <NavLink to="/admin/statistics" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
+                <BarChart3 size={18} strokeWidth={1.75} />
+                <span>Thống kê hệ thống</span>
+              </NavLink>
               <NavLink to="/admin/accounts" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
                 <Users size={18} strokeWidth={1.75} />
                 <span>Tài khoản &amp; Phân quyền</span>
-              </NavLink>
-              <NavLink to="/admin/services" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
-                <Building2 size={18} strokeWidth={1.75} />
-                <span>Quản trị dịch vụ xã hội</span>
               </NavLink>
             </>
           )}
@@ -205,7 +217,7 @@ export default function AppLayout() {
               </NavLink>
               <NavLink to="/coord/service-registrations" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
                 <Stethoscope size={18} strokeWidth={1.75} />
-                <span>Duyệt ĐK dịch vụ XH</span>
+                <span>Thêm dịch vụ &amp; thiết bị</span>
               </NavLink>
               <NavLink to="/coord/reports" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
                 <BarChart3 size={18} strokeWidth={1.75} />

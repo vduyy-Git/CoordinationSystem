@@ -26,20 +26,20 @@ public class SocialServiceController {
     public ApiResponse<List<SocialService>> all() { return ApiResponse.success("Danh sách dịch vụ", service.all()); }
 
     @PostMapping("/api/admin/services")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','COORDINATOR')")
     public ResponseEntity<ApiResponse<SocialService>> create(@Valid @RequestBody SocialService value) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Đã tạo dịch vụ", service.create(value)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Đã tạo dịch vụ / thiết bị", service.create(value)));
     }
 
     @PutMapping("/api/admin/services/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','COORDINATOR')")
     public ApiResponse<SocialService> update(@PathVariable Long id, @Valid @RequestBody SocialService value) {
-        return ApiResponse.success("Đã cập nhật dịch vụ", service.update(id, value));
+        return ApiResponse.success("Đã cập nhật dịch vụ / thiết bị", service.update(id, value));
     }
 
     @DeleteMapping("/api/admin/services/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ApiResponse<Void> delete(@PathVariable Long id) { service.delete(id); return ApiResponse.success("Đã xóa dịch vụ"); }
+    @PreAuthorize("hasAnyRole('ADMIN','COORDINATOR')")
+    public ApiResponse<Void> delete(@PathVariable Long id) { service.delete(id); return ApiResponse.success("Đã xóa dịch vụ / thiết bị"); }
 
     @PostMapping("/api/service-registrations")
     public ResponseEntity<ApiResponse<ServiceRegistration>> register(Authentication auth, @Valid @RequestBody CreateServiceRegistrationRequest request) {
@@ -55,9 +55,10 @@ public class SocialServiceController {
 
     @PutMapping("/api/admin/service-registrations/{id}/status")
     @PreAuthorize("hasAnyRole('ADMIN','COORDINATOR')")
-    public ApiResponse<ServiceRegistration> decide(@PathVariable Long id, @RequestParam String value) {
+    public ApiResponse<ServiceRegistration> decide(@PathVariable Long id, @RequestParam String value,
+                                                   @RequestParam(required = false) String reason) {
         if (!List.of("APPROVED", "REJECTED", "COMPLETED").contains(value))
             throw new com.coordinationsystem.exception.BadRequestException("Trạng thái không hợp lệ");
-        return ApiResponse.success("Đã cập nhật đăng ký", service.decide(id, value));
+        return ApiResponse.success("Đã cập nhật đăng ký", service.decide(id, value, reason));
     }
 }

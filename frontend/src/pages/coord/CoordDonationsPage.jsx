@@ -10,14 +10,16 @@ export default function CoordDonationsPage() {
   const [allItems, setAllItems] = useState([]);
   const [filter, setFilter] = useState('all');
   const [detail, setDetail] = useState(null);
+  const [rejectModal, setRejectModal] = useState(null); // { id, donationCode, reason }
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
   const loadData = async () => {
     try {
       const [donRows, itemRows] = await Promise.all([donationApi.all(), donationApi.allItems()]);
-      setDonations(donRows);
-      setAllItems(itemRows);
+      const sortedDons = [...(Array.isArray(donRows) ? donRows : [])].sort((a, b) => (b.id || 0) - (a.id || 0));
+      setDonations(sortedDons);
+      setAllItems(Array.isArray(itemRows) ? itemRows : []);
     } catch (err) {
       setError(err.message);
     }
@@ -35,13 +37,40 @@ export default function CoordDonationsPage() {
     itemsByDonation.get(id).push(line);
   });
 
-  const decide = async (id, action) => {
+  const decide = async (id, action, donationObj = null) => {
+    if (action === 'reject') {
+      setRejectModal({
+        id,
+        donationCode: donationObj?.donationCode || `#${id}`,
+        reason: '',
+      });
+      return;
+    }
     setError('');
     setMessage('');
     try {
-      if (action === 'approve') await donationApi.approve(id);
-      else await donationApi.reject(id);
-      setMessage(action === 'approve' ? 'Đã duyệt quyên góp và nhập vào tồn kho khả dụng.' : 'Đã từ chối quyên góp.');
+      await donationApi.approve(id);
+      setMessage('Đã chấp nhận quyên góp, nhập kho và gửi thông báo tới người dân.');
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const submitRejectModal = async (e) => {
+    e.preventDefault();
+    if (!rejectModal) return;
+    const cleanReason = rejectModal.reason.trim();
+    if (!cleanReason) {
+      setError('Vui lòng nhập lý do từ chối.');
+      return;
+    }
+    setError('');
+    setMessage('');
+    try {
+      await donationApi.reject(rejectModal.id, cleanReason);
+      setRejectModal(null);
+      setMessage('Đã từ chối phiếu quyên góp và gửi thông báo tới người dân.');
       await loadData();
     } catch (err) {
       setError(err.message);
@@ -137,7 +166,7 @@ export default function CoordDonationsPage() {
                               icon: XCircle,
                               variant: 'danger',
                               dividerBefore: true,
-                              onClick: () => decide(d.id, 'reject'),
+                              onClick: () => decide(d.id, 'reject', d),
                             },
                           ]}
                         />
@@ -150,6 +179,36 @@ export default function CoordDonationsPage() {
           </table>
         </div>
       </div>
+
+      {rejectModal && (
+        <div className="modal-backdrop" onClick={() => setRejectModal(null)}>
+          <div className="modal-box" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Từ chối phiếu quyên góp {rejectModal.donationCode}</h3>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRejectModal(null)}>✕</button>
+            </div>
+            <div className="modal-body">
+              <form onSubmit={submitRejectModal}>
+                <div className="form-group">
+                  <label className="form-label">Lý do từ chối *</label>
+                  <textarea
+                    className="form-control"
+                    rows={3}
+                    value={rejectModal.reason}
+                    onChange={(e) => setRejectModal({ ...rejectModal, reason: e.target.value })}
+                    placeholder="Nhập lý do từ chối để thông báo rõ cho người trao tặng..."
+                    required
+                  />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button type="button" className="btn btn-outline" onClick={() => setRejectModal(null)}>Hủy</button>
+                  <button type="submit" className="btn btn-danger">Xác nhận từ chối</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
 
       {detail && (
         <div className="modal-backdrop" onClick={() => setDetail(null)}>

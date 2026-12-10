@@ -37,7 +37,8 @@ BEGIN TRY
         (N'Chai', N'chai'),
         (N'Bộ', N'bộ'),
         (N'Lít', N'lít'),
-        (N'Chiếc', N'chiếc')
+        (N'Chiếc', N'chiếc'),
+        (N'Gói', N'gói')
     ) seed(unit_name, symbol)
     WHERE NOT EXISTS (SELECT 1 FROM dbo.units existing WHERE existing.symbol = seed.symbol);
 

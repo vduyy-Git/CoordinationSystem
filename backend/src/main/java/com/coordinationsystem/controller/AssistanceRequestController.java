@@ -72,8 +72,10 @@ public class AssistanceRequestController {
 
     @PostMapping("/{id}/reject")
     @PreAuthorize("hasAnyRole('ADMIN', 'COORDINATOR')")
-    public ApiResponse<AssistanceRequest> reject(@PathVariable Long id, Authentication authentication) {
-        return ApiResponse.success("Đã từ chối yêu cầu hỗ trợ", service.decide(id, authentication.getName(), false));
+    public ApiResponse<AssistanceRequest> reject(@PathVariable Long id, Authentication authentication,
+                                                 @RequestBody(required = false) java.util.Map<String, String> body) {
+        String reason = body != null ? body.get("reason") : null;
+        return ApiResponse.success("Đã từ chối yêu cầu hỗ trợ", service.decide(id, authentication.getName(), false, reason));
     }
 
     @PostMapping("/{id}/approve-partial")

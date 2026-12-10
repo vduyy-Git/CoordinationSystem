@@ -83,7 +83,10 @@ public class DonationService {
                 line.setAcceptedQuantity(java.math.BigDecimal.ZERO);
                 line.setReservedQuantity(java.math.BigDecimal.ZERO);
                 line.setDeliveredQuantity(java.math.BigDecimal.ZERO);
-                line.setItemCondition(input.itemCondition());
+                String cond = input.itemCondition() == null || input.itemCondition().isBlank() ? "NEW" : input.itemCondition().trim();
+                String unitSuffix = input.unitLabel() != null && !input.unitLabel().isBlank() ? " · " + input.unitLabel().trim() : "";
+                String combinedCond = cond + unitSuffix;
+                line.setItemCondition(combinedCond.length() > 50 ? combinedCond.substring(0, 50) : combinedCond);
                 line.setStatus("PENDING");
                 return line;
             }).toList();
@@ -169,25 +172,35 @@ public class DonationService {
     }
 
     public Donation decide(Long id, String reviewerEmail, boolean approve) {
+        return decide(id, reviewerEmail, approve, null);
+    }
+
+    public Donation decide(Long id, String reviewerEmail, boolean approve, String reason) {
         Donation donation = repository.findLockedById(id)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy dữ liệu với id: " + id));
         if (!"PENDING".equals(donation.getStatus())) {
             throw new com.coordinationsystem.exception.ConflictException("Chỉ có thể duyệt quyên góp đang chờ xử lý");
         }
+        var approver = users.findByEmailIgnoreCase(reviewerEmail)
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy người duyệt"));
+        donation.setApprovedBy(approver);
+        donation.setApprovedAt(LocalDateTime.now());
         var lines = donationItems.findByDonation_Id(id);
         if (!approve) {
-            donationImages.deleteByDonation_Id(id);
-            if (!lines.isEmpty()) {
-                donationItems.deleteAll(lines);
+            donation.setStatus("REJECTED");
+            if (reason != null && !reason.isBlank()) {
+                String cleanReason = reason.trim();
+                String base = donation.getNote() == null ? "" : donation.getNote().trim();
+                donation.setNote(base.isEmpty() ? "[Lý do từ chối: " + cleanReason + "]" : base + " | [Lý do từ chối: " + cleanReason + "]");
             }
-            repository.delete(donation);
-            return null;
+            if (!lines.isEmpty()) {
+                lines.forEach(line -> line.setStatus("REJECTED"));
+                donationItems.saveAll(lines);
+            }
+            return repository.save(donation);
         }
 
         donation.setStatus("APPROVED");
-        donation.setApprovedBy(users.findByEmailIgnoreCase(reviewerEmail)
-                .orElseThrow(() -> new NotFoundException("Không tìm thấy người duyệt")));
-        donation.setApprovedAt(LocalDateTime.now());
         if (!lines.isEmpty()) {
             lines.forEach(line -> {
                 line.setAcceptedQuantity(line.getOfferedQuantity());

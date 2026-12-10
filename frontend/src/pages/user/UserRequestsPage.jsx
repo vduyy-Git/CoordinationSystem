@@ -1,13 +1,22 @@
-import React, { useEffect, useState } from 'react';
-import { Clock, Eye, PackageCheck, XCircle } from 'lucide-react';
-import { allocationApi, attachmentApi, catalogApi, profileApi, requestApi } from '../../api/endpoints';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { Clock, Eye, PackageCheck, Stethoscope, Upload, Utensils, Wrench, XCircle } from 'lucide-react';
+import { allocationApi, attachmentApi, catalogApi, fileApi, profileApi, requestApi, serviceApi } from '../../api/endpoints';
 import { PriorityBadge, StatusBadge } from '../../components/StatusBadge';
 import RowActionMenu from '../../components/RowActionMenu';
 import { formatDate, formatDateTime, formatQty } from '../../utils/format';
 
+function isEquipmentItem(item) {
+  const cat = (item?.category?.name || '').toLowerCase();
+  return cat.includes('thiết bị') || cat.includes('cứu nạn');
+}
+
 export default function UserRequestsPage() {
+  const location = useLocation();
   const [requests, setRequests] = useState([]);
   const [itemsCatalog, setItemsCatalog] = useState([]);
+  const [servicesCatalog, setServicesCatalog] = useState([]);
+  const [myServiceRegs, setMyServiceRegs] = useState([]);
   const [inventory, setInventory] = useState([]);
   const [allocations, setAllocations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -16,38 +25,64 @@ export default function UserRequestsPage() {
   const [message, setMessage] = useState('');
 
   // Form state
+  const [supportKind, setSupportKind] = useState('FOOD'); // 'FOOD' | 'EQUIPMENT' | 'SERVICE'
+  const [selectedServiceId, setSelectedServiceId] = useState('');
+  const [serviceQuantity, setServiceQuantity] = useState(1);
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState('NORMAL');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [description, setDescription] = useState('');
   const [lines, setLines] = useState([{ itemId: '', requestedQuantity: 1, note: '' }]);
   const [evidenceUrl, setEvidenceUrl] = useState('');
-  const [evidenceType, setEvidenceType] = useState('DOCUMENT');
+  const [evidenceType, setEvidenceType] = useState('IMAGE');
+  const [evidenceFileName, setEvidenceFileName] = useState('');
+  const [uploadingFile, setUploadingFile] = useState(false);
 
   // Detail modal state
   const [detail, setDetail] = useState(null); // { request, items, attachments }
   const [newAttUrl, setNewAttUrl] = useState('');
   const [newAttType, setNewAttType] = useState('IMAGE');
 
+  const filteredItems = useMemo(() => {
+    if (supportKind === 'EQUIPMENT') {
+      const eq = itemsCatalog.filter(isEquipmentItem);
+      return eq.length > 0 ? eq : itemsCatalog;
+    }
+    if (supportKind === 'FOOD') {
+      const food = itemsCatalog.filter((item) => !isEquipmentItem(item));
+      return food.length > 0 ? food : itemsCatalog;
+    }
+    return itemsCatalog;
+  }, [itemsCatalog, supportKind]);
+
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [reqRows, catRows, invRows, allocRows, prof] = await Promise.all([
+      const [reqRows, catRows, svcRows, regRows, invRows, allocRows, prof] = await Promise.all([
         requestApi.mine(),
         catalogApi.items(),
+        serviceApi.publicCatalog().catch(() => []),
+        serviceApi.myRegistrations().catch(() => []),
         catalogApi.inventorySummary().catch(() => []),
         allocationApi.all().catch(() => []),
         profileApi.get().catch(() => null),
       ]);
       setRequests(reqRows);
       setItemsCatalog(catRows);
+      setServicesCatalog(Array.isArray(svcRows) ? svcRows : []);
+      setMyServiceRegs(Array.isArray(regRows) ? regRows : []);
       setInventory(Array.isArray(invRows) ? invRows : []);
       setAllocations(Array.isArray(allocRows) ? allocRows : []);
       if (!deliveryAddress && prof?.address) {
         setDeliveryAddress([prof.address, prof.ward].filter(Boolean).join(', '));
       }
       if (catRows.length > 0 && lines[0]?.itemId === '') {
-        setLines([{ itemId: String(catRows[0].id), requestedQuantity: 1, note: '' }]);
+        const defaultList = catRows.filter((item) => !isEquipmentItem(item));
+        const first = (defaultList[0] || catRows[0])?.id;
+        setLines([{ itemId: first ? String(first) : '', requestedQuantity: 1, note: '' }]);
+      }
+      if (Array.isArray(svcRows) && svcRows.length > 0 && !selectedServiceId) {
+        setSelectedServiceId(String(svcRows[0].id));
       }
     } catch (err) {
       setError(err.message);
@@ -71,8 +106,31 @@ export default function UserRequestsPage() {
     loadAll();
   }, []);
 
+  useEffect(() => {
+    const prefill = location.state?.prefillService;
+    if (prefill?.id) {
+      setSupportKind('SERVICE');
+      setSelectedServiceId(String(prefill.id));
+      setServiceQuantity(1);
+      setTitle(`Đăng ký sử dụng: ${prefill.name}`);
+    }
+  }, [location.state]);
+
+  const handleSupportKindChange = (nextKind) => {
+    setSupportKind(nextKind);
+    if (nextKind === 'EQUIPMENT') {
+      const eq = itemsCatalog.filter(isEquipmentItem);
+      const first = (eq[0] || itemsCatalog[0])?.id;
+      setLines([{ itemId: first ? String(first) : '', requestedQuantity: 1, note: '' }]);
+    } else if (nextKind === 'FOOD') {
+      const food = itemsCatalog.filter((item) => !isEquipmentItem(item));
+      const first = (food[0] || itemsCatalog[0])?.id;
+      setLines([{ itemId: first ? String(first) : '', requestedQuantity: 1, note: '' }]);
+    }
+  };
+
   const addLine = () => {
-    const firstId = itemsCatalog[0]?.id ? String(itemsCatalog[0].id) : '';
+    const firstId = filteredItems[0]?.id ? String(filteredItems[0].id) : '';
     setLines([...lines, { itemId: firstId, requestedQuantity: 1, note: '' }]);
   };
 
@@ -91,6 +149,41 @@ export default function UserRequestsPage() {
     setMessage('');
     setBusy(true);
     try {
+      if (supportKind === 'SERVICE') {
+        if (!selectedServiceId) {
+          throw new Error('Vui lòng chọn dịch vụ cần hỗ trợ.');
+        }
+        const chosenSvc = servicesCatalog.find((s) => String(s.id) === String(selectedServiceId));
+        const availSvc = Number(chosenSvc?.availableQuantity ?? 0);
+        const reqSvcQty = Number(serviceQuantity || 0);
+        if (reqSvcQty <= 0) {
+          throw new Error('Số lượng yêu cầu phải lớn hơn 0.');
+        }
+        if (reqSvcQty > availSvc) {
+          throw new Error(`Số lượng còn lại của "${chosenSvc?.name}" không đủ (còn ${availSvc}).`);
+        }
+        const detailsParts = [
+          title.trim() ? `Tiêu đề: ${title.trim()}` : '',
+          `Mức độ ưu tiên: ${priority}`,
+          deliveryAddress.trim() ? `Địa chỉ: ${deliveryAddress.trim()}` : '',
+          description.trim() ? `Chi tiết: ${description.trim()}` : '',
+          evidenceUrl.trim() ? `Minh chứng: ${evidenceUrl.trim()}` : '',
+        ].filter(Boolean);
+        await serviceApi.register({
+          serviceId: Number(selectedServiceId),
+          quantity: reqSvcQty,
+          requestDetails: detailsParts.join(' | '),
+        });
+        setTitle('');
+        setDescription('');
+        setServiceQuantity(1);
+        setEvidenceUrl('');
+        setEvidenceFileName('');
+        setMessage('Đã gửi yêu cầu hỗ trợ dịch vụ / thiết bị thành công.');
+        await loadAll();
+        return;
+      }
+
       const validLines = lines
         .filter((l) => l.itemId && Number(l.requestedQuantity) > 0)
         .map((l) => ({
@@ -111,8 +204,10 @@ export default function UserRequestsPage() {
           throw new Error('Kho hiện tại không đủ số lượng bạn nhập.');
         }
       }
+      const kindPrefix = supportKind === 'EQUIPMENT' ? '[Thiết bị]' : '[Lương thực]';
+      const normalizedTitle = title.trim().startsWith('[') ? title.trim() : `${kindPrefix} ${title.trim()}`;
       const created = await requestApi.create({
-        title: title.trim(),
+        title: normalizedTitle,
         priority,
         deliveryAddress: deliveryAddress.trim(),
         description: description.trim() || null,
@@ -129,7 +224,9 @@ export default function UserRequestsPage() {
       setTitle('');
       setDescription('');
       setEvidenceUrl('');
-      setLines([{ itemId: itemsCatalog[0]?.id ? String(itemsCatalog[0].id) : '', requestedQuantity: 1, note: '' }]);
+      setEvidenceFileName('');
+      const firstId = filteredItems[0]?.id ? String(filteredItems[0].id) : '';
+      setLines([{ itemId: firstId, requestedQuantity: 1, note: '' }]);
       setMessage(`Đã gửi yêu cầu ${created.requestCode} thành công.`);
       await loadAll();
     } catch (err) {
@@ -161,6 +258,46 @@ export default function UserRequestsPage() {
       setDetail({ request: req, items: reqItems, attachments: atts });
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handleEvidenceFilePick = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    setUploadingFile(true);
+    try {
+      const uploaded = await fileApi.upload(file);
+      setEvidenceUrl(uploaded.url);
+      setEvidenceType(uploaded.fileType || 'IMAGE');
+      setEvidenceFileName(uploaded.fileName || file.name);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploadingFile(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleDetailFilePick = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !detail) return;
+    setError('');
+    setUploadingFile(true);
+    try {
+      const uploaded = await fileApi.upload(file);
+      await attachmentApi.create({
+        ownerType: 'ASSISTANCE_REQUEST',
+        ownerId: detail.request.id,
+        fileUrl: uploaded.url,
+        fileType: uploaded.fileType || 'IMAGE',
+      });
+      await openDetail(detail.request);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploadingFile(false);
+      e.target.value = '';
     }
   };
 
@@ -199,6 +336,36 @@ export default function UserRequestsPage() {
         </div>
         <div className="card-body">
           <form onSubmit={handleSubmit}>
+            <div className="form-group" style={{ marginBottom: 16 }}>
+              <label className="form-label">Chọn nhóm hỗ trợ cần yêu cầu *</label>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`btn ${supportKind === 'FOOD' ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => handleSupportKindChange('FOOD')}
+                >
+                  <Utensils size={16} />
+                  <span>Lương thực &amp; Nhu yếu phẩm</span>
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${supportKind === 'EQUIPMENT' ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => handleSupportKindChange('EQUIPMENT')}
+                >
+                  <Wrench size={16} />
+                  <span>Thiết bị cứu trợ / sinh hoạt</span>
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${supportKind === 'SERVICE' ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => handleSupportKindChange('SERVICE')}
+                >
+                  <Stethoscope size={16} />
+                  <span>Dịch vụ xã hội</span>
+                </button>
+              </div>
+            </div>
+
             <div className="form-grid">
               <div className="form-group">
                 <label className="form-label">Tiêu đề yêu cầu *</label>
@@ -242,86 +409,151 @@ export default function UserRequestsPage() {
               />
             </div>
 
-            <div style={{ marginBottom: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <label className="form-label" style={{ margin: 0 }}>Danh sách vật tư cần hỗ trợ *</label>
-                <button type="button" className="btn btn-outline btn-sm" onClick={addLine}>+ Thêm dòng vật tư</button>
+            {supportKind === 'SERVICE' ? (
+              <div className="form-grid" style={{ marginBottom: 14, alignItems: 'start' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Chọn dịch vụ xã hội / thiết bị *</label>
+                  <select
+                    className="form-control"
+                    value={selectedServiceId}
+                    onChange={(e) => setSelectedServiceId(e.target.value)}
+                    required
+                  >
+                    <option value="">-- Chọn dịch vụ / thiết bị --</option>
+                    {servicesCatalog.map((svc) => (
+                      <option key={svc.id} value={svc.id}>
+                        {svc.name} — Còn {svc.availableQuantity ?? 0} {svc.serviceArea ? `(${svc.serviceArea})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {servicesCatalog.length === 0 && (
+                    <div style={{ fontSize: '0.82rem', color: 'var(--text-light)', marginTop: 6 }}>
+                      Hiện chưa có dịch vụ hoặc thiết bị nào đang mở trong danh mục.
+                    </div>
+                  )}
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Số lượng yêu cầu *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    className="form-control"
+                    value={serviceQuantity}
+                    onChange={(e) => setServiceQuantity(e.target.value)}
+                    placeholder="Nhập số lượng"
+                    required
+                  />
+                </div>
               </div>
-              {lines.map((line, idx) => {
-                const available = stockMap.get(String(line.itemId)) ?? 0;
-                const totalForItem = lines
-                  .filter((l) => String(l.itemId) === String(line.itemId))
-                  .reduce((sum, l) => sum + Number(l.requestedQuantity || 0), 0);
-                const overStock = Boolean(line.itemId) && (Number(line.requestedQuantity || 0) > available || totalForItem > available);
-                return (
-                  <div key={idx} className="form-grid" style={{ gap: 10, marginBottom: 10, alignItems: 'start' }}>
-                    <div>
-                      <select
-                        className="form-control"
-                        value={line.itemId}
-                        onChange={(e) => updateLine(idx, 'itemId', e.target.value)}
-                        required
-                      >
-                        <option value="">-- Chọn vật tư --</option>
-                        {itemsCatalog.map((item) => {
-                          const avail = stockMap.get(String(item.id)) ?? 0;
-                          return (
-                            <option key={item.id} value={item.id}>
-                              {item.name} — Còn {formatQty(avail)} {item.unit?.symbol || 'đv'}
-                            </option>
-                          );
-                        })}
-                      </select>
+            ) : (
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <label className="form-label" style={{ margin: 0 }}>
+                    {supportKind === 'EQUIPMENT' ? 'Danh sách thiết bị cần hỗ trợ *' : 'Danh sách lương thực / nhu yếu phẩm cần hỗ trợ *'}
+                  </label>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={addLine}>+ Thêm dòng</button>
+                </div>
+                {lines.map((line, idx) => {
+                  const available = stockMap.get(String(line.itemId)) ?? 0;
+                  const totalForItem = lines
+                    .filter((l) => String(l.itemId) === String(line.itemId))
+                    .reduce((sum, l) => sum + Number(l.requestedQuantity || 0), 0);
+                  const overStock = Boolean(line.itemId) && (Number(line.requestedQuantity || 0) > available || totalForItem > available);
+                  return (
+                    <div key={idx} className="form-grid" style={{ gap: 10, marginBottom: 10, alignItems: 'start' }}>
+                      <div>
+                        <select
+                          className="form-control"
+                          value={line.itemId}
+                          onChange={(e) => updateLine(idx, 'itemId', e.target.value)}
+                          required
+                        >
+                          <option value="">-- Chọn {supportKind === 'EQUIPMENT' ? 'thiết bị' : 'lương thực / vật tư'} --</option>
+                          {filteredItems.map((item) => {
+                            const avail = stockMap.get(String(item.id)) ?? 0;
+                            return (
+                              <option key={item.id} value={item.id}>
+                                {item.name} — Còn {formatQty(avail)} {item.unit?.symbol || 'đv'}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                      <div>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          className="form-control"
+                          style={overStock ? { borderColor: 'var(--danger)' } : undefined}
+                          value={line.requestedQuantity}
+                          onChange={(e) => updateLine(idx, 'requestedQuantity', e.target.value)}
+                          placeholder="Số lượng"
+                          required
+                        />
+                        {overStock && (
+                          <div style={{ color: '#DC2626', fontSize: '0.78rem', fontWeight: 600, marginTop: 4 }}>
+                            Kho hiện tại không đủ số lượng bạn nhập
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <input
+                          className="form-control"
+                          value={line.note}
+                          onChange={(e) => updateLine(idx, 'note', e.target.value)}
+                          placeholder="Ghi chú thêm"
+                        />
+                        {lines.length > 1 && (
+                          <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(idx)}>Xóa</button>
+                        )}
+                      </div>
                     </div>
-                    <div>
-                      <input
-                        type="number"
-                        min="1"
-                        step="1"
-                        className="form-control"
-                        style={overStock ? { borderColor: 'var(--danger)' } : undefined}
-                        value={line.requestedQuantity}
-                        onChange={(e) => updateLine(idx, 'requestedQuantity', e.target.value)}
-                        placeholder="Số lượng"
-                        required
-                      />
-                      {overStock && (
-                        <div style={{ color: '#DC2626', fontSize: '0.78rem', fontWeight: 600, marginTop: 4 }}>
-                          Kho hiện tại không đủ số lượng bạn nhập
-                        </div>
-                      )}
-                    </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <input
-                        className="form-control"
-                        value={line.note}
-                        onChange={(e) => updateLine(idx, 'note', e.target.value)}
-                        placeholder="Ghi chú thêm"
-                      />
-                      {lines.length > 1 && (
-                        <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(idx)}>Xóa</button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="form-grid">
               <div className="form-group">
-                <label className="form-label">Đính kèm hồ sơ / Minh chứng (URL ảnh hoặc tài liệu)</label>
-                <input
-                  className="form-control"
-                  value={evidenceUrl}
-                  onChange={(e) => setEvidenceUrl(e.target.value)}
-                  placeholder="https://... (tùy chọn)"
-                />
+                <label className="form-label">Đính kèm ảnh / hồ sơ minh chứng (Chọn từ máy hoặc dán URL)</label>
+                <div className="file-upload-box">
+                  <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
+                    <Upload size={15} strokeWidth={1.85} />
+                    <span>{uploadingFile ? 'Đang tải lên...' : 'Chọn ảnh từ máy'}</span>
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      style={{ display: 'none' }}
+                      onChange={handleEvidenceFilePick}
+                      disabled={uploadingFile}
+                    />
+                  </label>
+                  <input
+                    className="form-control"
+                    style={{ flex: 1, minWidth: 180 }}
+                    value={evidenceUrl}
+                    onChange={(e) => { setEvidenceUrl(e.target.value); setEvidenceFileName(''); }}
+                    placeholder="Hoặc dán URL https://... (tùy chọn)"
+                  />
+                </div>
+                {evidenceUrl && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
+                    {evidenceType === 'IMAGE' && (
+                      <img src={evidenceUrl} alt="Xem trước minh chứng" className="upload-preview-thumb" />
+                    )}
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-mid)' }}>
+                      Đã chọn: <strong>{evidenceFileName || evidenceUrl}</strong>
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="form-group">
                 <label className="form-label">Loại tệp minh chứng</label>
                 <select className="form-control" value={evidenceType} onChange={(e) => setEvidenceType(e.target.value)}>
-                  <option value="DOCUMENT">Hồ sơ xác nhận / Giấy tờ</option>
                   <option value="IMAGE">Hình ảnh hiện trạng</option>
+                  <option value="DOCUMENT">Hồ sơ xác nhận / Giấy tờ</option>
                 </select>
               </div>
             </div>
@@ -426,6 +658,38 @@ export default function UserRequestsPage() {
         </div>
       </div>
 
+      <div className="card" style={{ marginTop: 18 }}>
+        <div className="card-header">
+          <div className="card-title">Yêu cầu dịch vụ xã hội đã đăng ký ({myServiceRegs.length})</div>
+        </div>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Dịch vụ / Thiết bị</th>
+                <th>Nội dung chi tiết</th>
+                <th>Trạng thái</th>
+                <th>Ngày đăng ký</th>
+              </tr>
+            </thead>
+            <tbody>
+              {myServiceRegs.length === 0 ? (
+                <tr><td colSpan={4}>Bạn chưa gửi yêu cầu dịch vụ xã hội nào.</td></tr>
+              ) : (
+                myServiceRegs.map((reg) => (
+                  <tr key={reg.id}>
+                    <td><strong>{reg.service?.name || '—'}</strong></td>
+                    <td>{reg.requestDetails || '—'}</td>
+                    <td><StatusBadge status={reg.status} /></td>
+                    <td>{formatDate(reg.createdAt)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       {detail && (
         <div className="modal-backdrop" onClick={() => setDetail(null)}>
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
@@ -473,17 +737,38 @@ export default function UserRequestsPage() {
               {detail.attachments.length === 0 ? (
                 <p style={{ color: 'var(--text-light)', marginBottom: 10 }}>Chưa có tệp minh chứng.</p>
               ) : (
-                <ul style={{ marginBottom: 12, paddingLeft: 18 }}>
-                  {detail.attachments.map((att) => (
-                    <li key={att.id} style={{ marginBottom: 4 }}>
-                      <span className="badge badge-info" style={{ marginRight: 6 }}>{att.fileType}</span>
-                      <a href={att.fileUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--blue-coord)', textDecoration: 'underline' }}>
-                        {att.fileUrl}
+                <div className="media-thumb-grid">
+                  {detail.attachments.map((att) => {
+                    const isImg = att.fileType === 'IMAGE' || /\.(png|jpe?g|gif|webp|bmp)$/i.test(att.fileUrl || '');
+                    return (
+                      <a key={att.id} href={att.fileUrl} target="_blank" rel="noreferrer" className="media-thumb-card">
+                        {isImg ? (
+                          <img src={att.fileUrl} alt="Minh chứng" />
+                        ) : (
+                          <div style={{ padding: 14, fontSize: '0.8rem', fontWeight: 700, color: 'var(--navy-mid)' }}>📄 {att.fileType}</div>
+                        )}
+                        <div style={{ padding: '6px 8px', fontSize: '0.74rem', color: 'var(--blue-coord)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          Mở tệp
+                        </div>
                       </a>
-                    </li>
-                  ))}
-                </ul>
+                    );
+                  })}
+                </div>
               )}
+
+              <div className="file-upload-box" style={{ marginBottom: 10 }}>
+                <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
+                  <Upload size={15} strokeWidth={1.85} />
+                  <span>{uploadingFile ? 'Đang tải...' : 'Tải ảnh / tệp từ máy tính'}</span>
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    style={{ display: 'none' }}
+                    onChange={handleDetailFilePick}
+                    disabled={uploadingFile}
+                  />
+                </label>
+              </div>
 
               <form onSubmit={handleAddAttachment} className="form-grid" style={{ alignItems: 'end' }}>
                 <div className="form-group" style={{ marginBottom: 0 }}>

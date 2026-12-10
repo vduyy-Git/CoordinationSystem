@@ -20,6 +20,7 @@ import CoordReportsPage from './pages/coord/CoordReportsPage';
 import AdminAccountsPage from './pages/admin/AdminAccountsPage';
 import AdminStaffRegistrationsPage from './pages/admin/AdminStaffRegistrationsPage';
 import AdminServicesPage from './pages/admin/AdminServicesPage';
+import AdminStatisticsPage from './pages/admin/AdminStatisticsPage';
 
 function Guard({ role, children }) {
   const { loading, isAuthenticated, hasRole } = useAuth();
@@ -85,7 +86,8 @@ export default function App() {
           >
             <Route path="accounts" element={<AdminAccountsPage />} />
             <Route path="staff" element={<AdminStaffRegistrationsPage />} />
-            <Route path="services" element={<AdminServicesPage />} />
+            <Route path="services" element={<Navigate to="/admin/statistics" replace />} />
+            <Route path="statistics" element={<AdminStatisticsPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

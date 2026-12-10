@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { FileText, Package, Stethoscope } from 'lucide-react';
 import { catalogApi, serviceApi } from '../../api/endpoints';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -18,6 +19,7 @@ function renderStockBadge(availableQty) {
 }
 
 export default function UserCatalogServicesPage() {
+  const navigate = useNavigate();
   const [tab, setTab] = useState('inventory');
   const [items, setItems] = useState([]);
   const [inventory, setInventory] = useState([]);
@@ -79,8 +81,8 @@ export default function UserCatalogServicesPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1>Kho vật tư &amp; Dịch vụ xã hội</h1>
-          <p>Xem danh mục vật tư hiện có trong kho và đăng ký các dịch vụ an sinh xã hội</p>
+          <h1>Kho vật tư &amp; Danh sách thiết bị và dịch vụ</h1>
+          <p>Xem danh mục vật tư hiện có trong kho và đăng ký sử dụng thiết bị, dịch vụ hỗ trợ</p>
         </div>
       </div>
 
@@ -94,7 +96,7 @@ export default function UserCatalogServicesPage() {
         </button>
         <button type="button" className={`tab-btn ${tab === 'services' ? 'active' : ''}`} onClick={() => setTab('services')} style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
           <Stethoscope size={16} strokeWidth={1.75} />
-          <span>Dịch vụ xã hội ({services.length})</span>
+          <span>Danh sách thiết bị và dịch vụ ({services.length})</span>
         </button>
         <button type="button" className={`tab-btn ${tab === 'my-regs' ? 'active' : ''}`} onClick={() => setTab('my-regs')} style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
           <FileText size={16} strokeWidth={1.75} />
@@ -153,24 +155,35 @@ export default function UserCatalogServicesPage() {
 
       {tab === 'services' && (
         <div className="grid-3">
-          {services.map((svc) => (
-            <div key={svc.id} className="card">
-              <div className="card-body">
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span className="badge badge-info">{svc.serviceType}</span>
-                  <StatusBadge status={svc.status} />
+          {services.map((svc) => {
+            const avail = Number(svc.availableQuantity ?? 0);
+            return (
+              <div key={svc.id} className="card">
+                <div className="card-body">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                    <span className="badge badge-info">{svc.serviceType}</span>
+                    <StatusBadge status={svc.status} />
+                  </div>
+                  <h3 style={{ marginBottom: 6, color: 'var(--navy-mid)' }}>{svc.name}</h3>
+                  <p style={{ fontSize: '0.86rem', color: 'var(--text-light)', marginBottom: 10 }}>{svc.description || '—'}</p>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-mid)', marginBottom: 6 }}>
+                    Khu vực: {svc.serviceArea || 'Toàn địa bàn'} · 📞 {svc.contactPhone || '—'}
+                  </div>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 700, color: avail > 0 ? '#0F766E' : '#DC2626', marginBottom: 12 }}>
+                    Số lượng còn lại: {avail}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={avail <= 0}
+                    onClick={() => navigate('/app/requests', { state: { prefillService: svc } })}
+                  >
+                    {avail > 0 ? 'Đăng ký sử dụng' : 'Tạm hết số lượng'}
+                  </button>
                 </div>
-                <h3 style={{ marginBottom: 6, color: 'var(--navy-mid)' }}>{svc.name}</h3>
-                <p style={{ fontSize: '0.86rem', color: 'var(--text-light)', marginBottom: 10 }}>{svc.description || '—'}</p>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-mid)', marginBottom: 12 }}>
-                  Khu vực: {svc.serviceArea || 'Toàn địa bàn'} · 📞 {svc.contactPhone || '—'}
-                </div>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => setSelectedService(svc)}>
-                  Đăng ký sử dụng dịch vụ
-                </button>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

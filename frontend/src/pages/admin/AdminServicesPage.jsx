@@ -7,6 +7,7 @@ import RowActionMenu from '../../components/RowActionMenu';
 const EMPTY_FORM = {
   name: '',
   serviceType: 'SOCIAL_SERVICE',
+  availableQuantity: 10,
   serviceArea: 'Quận Ngũ Hành Sơn',
   contactPhone: '',
   description: '',
@@ -46,6 +47,7 @@ export default function AdminServicesPage() {
     setForm({
       name: svc.name || '',
       serviceType: svc.serviceType || 'SOCIAL_SERVICE',
+      availableQuantity: svc.availableQuantity ?? 10,
       serviceArea: svc.serviceArea || '',
       contactPhone: svc.contactPhone || '',
       description: svc.description || '',
@@ -65,6 +67,7 @@ export default function AdminServicesPage() {
       const payload = {
         name: form.name.trim(),
         serviceType: form.serviceType.trim() || 'SOCIAL_SERVICE',
+        availableQuantity: Math.max(0, Number(form.availableQuantity ?? 0)),
         serviceArea: form.serviceArea.trim() || null,
         contactPhone: form.contactPhone.trim() || null,
         description: form.description.trim() || null,
@@ -132,6 +135,7 @@ export default function AdminServicesPage() {
               <tr>
                 <th>Tên dịch vụ</th>
                 <th>Loại</th>
+                <th>Số lượng còn</th>
                 <th>Khu vực</th>
                 <th>SĐT liên hệ</th>
                 <th>Trạng thái</th>
@@ -149,6 +153,7 @@ export default function AdminServicesPage() {
                       {s.description && <div style={{ fontSize: '0.8rem', color: 'var(--text-light)' }}>{s.description}</div>}
                     </td>
                     <td><span className="badge badge-info">{s.serviceType}</span></td>
+                    <td><strong>{s.availableQuantity ?? 0}</strong></td>
                     <td>{s.serviceArea || '—'}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{s.contactPhone || '—'}</td>
                     <td><StatusBadge status={s.status} /></td>
@@ -198,12 +203,18 @@ export default function AdminServicesPage() {
                     <input className="form-control" value={form.contactPhone} onChange={(e) => setForm({ ...form, contactPhone: e.target.value })} />
                   </div>
                 </div>
-                <div className="form-group">
-                  <label className="form-label">Trạng thái</label>
-                  <select className="form-control" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                    <option value="ACTIVE">Hoạt động</option>
-                    <option value="INACTIVE">Ngừng hoạt động</option>
-                  </select>
+                <div className="form-grid">
+                  <div className="form-group">
+                    <label className="form-label">Số lượng khả dụng *</label>
+                    <input type="number" min="0" step="1" className="form-control" value={form.availableQuantity} onChange={(e) => setForm({ ...form, availableQuantity: e.target.value })} required />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Trạng thái</label>
+                    <select className="form-control" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                      <option value="ACTIVE">Hoạt động</option>
+                      <option value="INACTIVE">Ngừng hoạt động</option>
+                    </select>
+                  </div>
                 </div>
                 <div className="form-group">
                   <label className="form-label">Mô tả chi tiết</label>

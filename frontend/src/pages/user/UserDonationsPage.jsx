@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, XCircle } from 'lucide-react';
-import { catalogApi, donationApi, profileApi } from '../../api/endpoints';
+import { Eye, Upload, XCircle } from 'lucide-react';
+import { catalogApi, donationApi, fileApi, profileApi } from '../../api/endpoints';
 import { StatusBadge } from '../../components/StatusBadge';
 import RowActionMenu from '../../components/RowActionMenu';
 import { DONATION_TYPE_LABELS, formatDate, formatQty } from '../../utils/format';
@@ -28,10 +28,12 @@ export default function UserDonationsPage() {
   const [donationType, setDonationType] = useState('DONATED');
   const [note, setNote] = useState('');
   const [lines, setLines] = useState([
-    { itemId: '', itemName: '', unitId: '', offeredQuantity: 10, itemCondition: 'NEW' },
+    { itemId: '', itemName: '', unitId: '', unitLabel: 'thùng', offeredQuantity: 10, itemCondition: 'NEW' },
   ]);
   const [openSuggestIdx, setOpenSuggestIdx] = useState(null);
   const [imageUrl, setImageUrl] = useState('');
+  const [imageFileName, setImageFileName] = useState('');
+  const [uploadingFile, setUploadingFile] = useState(false);
 
   const [detail, setDetail] = useState(null);
   const [newImgUrl, setNewImgUrl] = useState('');
@@ -63,11 +65,27 @@ export default function UserDonationsPage() {
   }, []);
 
   const defaultUnitId = unitsCatalog[0]?.id ? String(unitsCatalog[0].id) : '';
+  const unitOptions = React.useMemo(() => {
+    const base = unitsCatalog.map((u) => ({
+      id: String(u.id),
+      symbol: u.symbol || u.unitName,
+      label: u.unitName && u.symbol && u.unitName.toLowerCase() !== u.symbol.toLowerCase()
+        ? `${u.symbol} (${u.unitName})`
+        : (u.symbol || u.unitName),
+    }));
+    const existing = new Set(base.map((b) => String(b.symbol).toLowerCase()));
+    ['thùng', 'gói', 'kg', 'cái', 'hộp', 'chai', 'bộ', 'lít', 'chiếc'].forEach((sym) => {
+      if (!existing.has(sym.toLowerCase())) {
+        base.push({ id: '', symbol: sym, label: sym });
+      }
+    });
+    return base;
+  }, [unitsCatalog]);
 
   const addLine = () => {
     setLines([
       ...lines,
-      { itemId: '', itemName: '', unitId: defaultUnitId, offeredQuantity: 5, itemCondition: 'NEW' },
+      { itemId: '', itemName: '', unitId: defaultUnitId, unitLabel: unitOptions[0]?.symbol || 'thùng', offeredQuantity: 5, itemCondition: 'NEW' },
     ]);
   };
 
@@ -89,6 +107,7 @@ export default function UserDonationsPage() {
       itemName: rawValue,
       itemId: exact ? String(exact.id) : '',
       unitId: exact?.unit?.id ? String(exact.unit.id) : lines[idx]?.unitId || defaultUnitId,
+      unitLabel: exact?.unit?.symbol || lines[idx]?.unitLabel || 'thùng',
     });
     setOpenSuggestIdx(idx);
   };
@@ -98,6 +117,7 @@ export default function UserDonationsPage() {
       itemId: String(item.id),
       itemName: item.name,
       unitId: item.unit?.id ? String(item.unit.id) : defaultUnitId,
+      unitLabel: item.unit?.symbol || 'thùng',
     });
     setOpenSuggestIdx(null);
   };
@@ -131,6 +151,8 @@ export default function UserDonationsPage() {
           if (matched) {
             return {
               itemId: Number(matched.id),
+              unitId: l.unitId ? Number(l.unitId) : null,
+              unitLabel: l.unitLabel || matched.unit?.symbol || null,
               offeredQuantity: Number(l.offeredQuantity),
               itemCondition: l.itemCondition || 'NEW',
             };
@@ -139,6 +161,7 @@ export default function UserDonationsPage() {
             itemId: null,
             customItemName: l.itemName.trim(),
             unitId: l.unitId ? Number(l.unitId) : null,
+            unitLabel: l.unitLabel || null,
             offeredQuantity: Number(l.offeredQuantity),
             itemCondition: l.itemCondition || 'NEW',
           };
@@ -155,11 +178,12 @@ export default function UserDonationsPage() {
         items: validLines,
       });
       if (imageUrl.trim()) {
-        await donationApi.addImage(created.id, imageUrl.trim(), 'donation-photo');
+        await donationApi.addImage(created.id, imageUrl.trim(), imageFileName || 'donation-photo');
       }
       setNote('');
       setImageUrl('');
-      setLines([{ itemId: '', itemName: '', unitId: defaultUnitId, offeredQuantity: 10, itemCondition: 'NEW' }]);
+      setImageFileName('');
+      setLines([{ itemId: '', itemName: '', unitId: defaultUnitId, unitLabel: unitOptions[0]?.symbol || 'thùng', offeredQuantity: 10, itemCondition: 'NEW' }]);
       setMessage(`Đã tạo phiếu trao tặng ${created.donationCode}. Điều phối viên sẽ kiểm duyệt và nhập kho.`);
       await loadAll();
     } catch (err) {
@@ -191,6 +215,40 @@ export default function UserDonationsPage() {
       setDetail({ donation, items: donItems, images });
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handleImageFilePick = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    setUploadingFile(true);
+    try {
+      const uploaded = await fileApi.upload(file);
+      setImageUrl(uploaded.url);
+      setImageFileName(uploaded.fileName || file.name);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploadingFile(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleDetailFilePick = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !detail) return;
+    setError('');
+    setUploadingFile(true);
+    try {
+      const uploaded = await fileApi.upload(file);
+      await donationApi.addImage(detail.donation.id, uploaded.url, uploaded.fileName || file.name);
+      await openDetail(detail.donation);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploadingFile(false);
+      e.target.value = '';
     }
   };
 
@@ -244,13 +302,35 @@ export default function UserDonationsPage() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Ảnh minh họa vật tư (URL, tùy chọn)</label>
-                <input
-                  className="form-control"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="https://..."
-                />
+                <label className="form-label">Ảnh minh họa vật tư (Chọn từ máy hoặc dán URL)</label>
+                <div className="file-upload-box">
+                  <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
+                    <Upload size={15} strokeWidth={1.85} />
+                    <span>{uploadingFile ? 'Đang tải ảnh...' : 'Chọn ảnh từ máy'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={handleImageFilePick}
+                      disabled={uploadingFile}
+                    />
+                  </label>
+                  <input
+                    className="form-control"
+                    style={{ flex: 1, minWidth: 160 }}
+                    value={imageUrl}
+                    onChange={(e) => { setImageUrl(e.target.value); setImageFileName(''); }}
+                    placeholder="Hoặc dán URL https://..."
+                  />
+                </div>
+                {imageUrl && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
+                    <img src={imageUrl} alt="Xem trước vật tư" className="upload-preview-thumb" />
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-mid)' }}>
+                      Đã chọn: <strong>{imageFileName || imageUrl}</strong>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -348,6 +428,25 @@ export default function UserDonationsPage() {
                       placeholder="Số lượng"
                       required
                     />
+
+                    <select
+                      className="form-control"
+                      value={line.unitLabel || ''}
+                      onChange={(e) => {
+                        const chosen = unitOptions.find((u) => u.symbol === e.target.value);
+                        updateLine(idx, {
+                          unitLabel: e.target.value,
+                          unitId: chosen?.id || '',
+                        });
+                      }}
+                      title="Chọn đơn vị tính (thùng, gói, kg, cái...)"
+                    >
+                      {unitOptions.map((u) => (
+                        <option key={`${u.id}-${u.symbol}`} value={u.symbol}>
+                          {u.label}
+                        </option>
+                      ))}
+                    </select>
 
                     <div style={{ display: 'flex', gap: 8 }}>
                       <select
@@ -467,16 +566,30 @@ export default function UserDonationsPage() {
 
               <h4 style={{ marginBottom: 8 }}>Hình ảnh quyên góp ({detail.images.length})</h4>
               {detail.images.length > 0 && (
-                <ul style={{ marginBottom: 12, paddingLeft: 18 }}>
+                <div className="media-thumb-grid">
                   {detail.images.map((img) => (
-                    <li key={img.id}>
-                      <a href={img.imageUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--blue-coord)', textDecoration: 'underline' }}>
-                        {img.fileName || img.imageUrl}
-                      </a>
-                    </li>
+                    <a key={img.id} href={img.imageUrl} target="_blank" rel="noreferrer" className="media-thumb-card">
+                      <img src={img.imageUrl} alt={img.fileName || 'Ảnh quyên góp'} />
+                      <div style={{ padding: '6px 8px', fontSize: '0.74rem', color: 'var(--blue-coord)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {img.fileName || 'Xem ảnh'}
+                      </div>
+                    </a>
                   ))}
-                </ul>
+                </div>
               )}
+              <div className="file-upload-box" style={{ marginBottom: 10 }}>
+                <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
+                  <Upload size={15} strokeWidth={1.85} />
+                  <span>{uploadingFile ? 'Đang tải...' : 'Chọn ảnh từ máy tính'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={handleDetailFilePick}
+                    disabled={uploadingFile}
+                  />
+                </label>
+              </div>
               <form onSubmit={handleAddImage} style={{ display: 'flex', gap: 8 }}>
                 <input
                   className="form-control"

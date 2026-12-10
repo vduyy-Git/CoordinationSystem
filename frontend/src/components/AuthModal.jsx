@@ -202,7 +202,10 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
           >
             <ArrowLeft size={18} strokeWidth={2} />
           </button>
-          <h3 className="auth-modal-title">Hệ Thống CoordSystem</h3>
+          <h3 className="auth-modal-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <img src="/assets/logo-icon.png" alt="" style={{ height: 26, width: 'auto', display: 'block' }} />
+            <span>Hệ Thống CoordSystem</span>
+          </h3>
           <span className="auth-header-spacer" aria-hidden="true" />
         </div>
 

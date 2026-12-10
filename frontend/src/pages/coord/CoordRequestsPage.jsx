@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Eye, Phone, XCircle } from 'lucide-react';
-import { attachmentApi, requestApi } from '../../api/endpoints';
+import { attachmentApi, requestApi, serviceApi } from '../../api/endpoints';
 import { PriorityBadge, StatusBadge } from '../../components/StatusBadge';
 import RowActionMenu from '../../components/RowActionMenu';
 import { formatDate, formatQty } from '../../utils/format';
@@ -8,20 +8,66 @@ import { formatDate, formatQty } from '../../utils/format';
 export default function CoordRequestsPage() {
   const [requests, setRequests] = useState([]);
   const [allItems, setAllItems] = useState([]);
+  const [serviceRegs, setServiceRegs] = useState([]);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  // Partial approval / detail modal
+  // Partial approval / detail modal & reject modal
   const [partialModal, setPartialModal] = useState(null); // { request, lines, reason, attachments }
+  const [rejectModal, setRejectModal] = useState(null); // { kind: 'request'|'service', id, label, reason }
 
   const loadData = async () => {
     try {
-      const [reqs, items] = await Promise.all([requestApi.all(), requestApi.allItems()]);
-      setRequests(reqs);
-      setAllItems(items);
+      const [reqs, items, regs] = await Promise.all([
+        requestApi.all(),
+        requestApi.allItems(),
+        serviceApi.allRegistrations().catch(() => []),
+      ]);
+      const sortedReqs = [...(Array.isArray(reqs) ? reqs : [])].sort((a, b) => (b.id || 0) - (a.id || 0));
+      const sortedRegs = [...(Array.isArray(regs) ? regs : [])].sort((a, b) => (b.id || 0) - (a.id || 0));
+      setRequests(sortedReqs);
+      setAllItems(Array.isArray(items) ? items : []);
+      setServiceRegs(sortedRegs);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const decideServiceReg = async (id, value, reason = '') => {
+    setError('');
+    setMessage('');
+    try {
+      await serviceApi.updateRegistrationStatus(id, value, reason);
+      setMessage(`Đã cập nhật trạng thái yêu cầu dịch vụ/thiết bị -> ${value}.`);
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const submitRejectModal = async (e) => {
+    e.preventDefault();
+    if (!rejectModal) return;
+    const cleanReason = rejectModal.reason.trim();
+    if (!cleanReason) {
+      setError('Vui lòng nhập lý do từ chối.');
+      return;
+    }
+    setError('');
+    setMessage('');
+    try {
+      if (rejectModal.kind === 'request') {
+        await requestApi.reject(rejectModal.id, cleanReason);
+        setMessage('Đã từ chối yêu cầu hỗ trợ và gửi thông báo tới người dân.');
+      } else {
+        await serviceApi.updateRegistrationStatus(rejectModal.id, 'REJECTED', cleanReason);
+        setMessage('Đã từ chối yêu cầu dịch vụ/thiết bị và gửi thông báo tới người dân.');
+      }
+      setRejectModal(null);
+      await loadData();
     } catch (err) {
       setError(err.message);
     }
@@ -39,13 +85,21 @@ export default function CoordRequestsPage() {
     itemsByRequest.get(reqId).push(line);
   });
 
-  const decide = async (id, action) => {
+  const decide = async (id, action, reqObj = null) => {
+    if (action === 'reject') {
+      setRejectModal({
+        kind: 'request',
+        id,
+        label: reqObj ? `${reqObj.requestCode} — ${reqObj.title}` : `#${id}`,
+        reason: '',
+      });
+      return;
+    }
     setError('');
     setMessage('');
     try {
-      if (action === 'approve') await requestApi.approve(id);
-      else await requestApi.reject(id);
-      setMessage(action === 'approve' ? 'Đã duyệt toàn bộ yêu cầu.' : 'Đã từ chối yêu cầu.');
+      await requestApi.approve(id);
+      setMessage('Đã duyệt toàn bộ yêu cầu và gửi thông báo tới người dân.');
       await loadData();
     } catch (err) {
       setError(err.message);
@@ -211,7 +265,7 @@ export default function CoordRequestsPage() {
                               icon: XCircle,
                               variant: 'danger',
                               dividerBefore: true,
-                              onClick: () => decide(req.id, 'reject'),
+                              onClick: () => decide(req.id, 'reject', req),
                             },
                           ]}
                         />
@@ -224,6 +278,112 @@ export default function CoordRequestsPage() {
           </table>
         </div>
       </div>
+
+      <div className="card" style={{ marginTop: 20 }}>
+        <div className="card-header">
+          <div className="card-title">
+            Yêu cầu Dịch vụ xã hội &amp; Thiết bị từ người dân ({serviceRegs.length})
+          </div>
+          <span className="badge badge-warning">
+            Chờ duyệt: {serviceRegs.filter((r) => r.status === 'PENDING').length}
+          </span>
+        </div>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Người dân</th>
+                <th>Dịch vụ / Thiết bị</th>
+                <th>Nội dung &amp; Số lượng yêu cầu</th>
+                <th>Ngày gửi</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {serviceRegs.length === 0 ? (
+                <tr><td colSpan={6}>Chưa có yêu cầu dịch vụ / thiết bị nào từ người dân.</td></tr>
+              ) : (
+                serviceRegs.map((reg) => (
+                  <tr key={reg.id}>
+                    <td>
+                      <strong>{reg.user?.fullName || '—'}</strong>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-light)' }}>{reg.user?.phone || reg.user?.email}</div>
+                    </td>
+                    <td><strong>{reg.service?.name || '—'}</strong></td>
+                    <td>{reg.requestDetails || '—'}</td>
+                    <td>{formatDate(reg.createdAt)}</td>
+                    <td><StatusBadge status={reg.status} /></td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {reg.status === 'PENDING' && (
+                          <>
+                            <button type="button" className="btn btn-success btn-sm" onClick={() => decideServiceReg(reg.id, 'APPROVED')}>
+                              Duyệt
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={() =>
+                                setRejectModal({
+                                  kind: 'service',
+                                  id: reg.id,
+                                  label: reg.service?.name || `Đăng ký #${reg.id}`,
+                                  reason: '',
+                                })
+                              }
+                            >
+                              Từ chối
+                            </button>
+                          </>
+                        )}
+                        {reg.status === 'APPROVED' && (
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => decideServiceReg(reg.id, 'COMPLETED')}>
+                            Hoàn tất
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {rejectModal && (
+        <div className="modal-backdrop" onClick={() => setRejectModal(null)}>
+          <div className="modal-box" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Nhập lý do từ chối</h3>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRejectModal(null)}>✕</button>
+            </div>
+            <div className="modal-body">
+              <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginBottom: 12 }}>
+                Đối tượng: <strong>{rejectModal.label}</strong>
+              </p>
+              <form onSubmit={submitRejectModal}>
+                <div className="form-group">
+                  <label className="form-label">Lý do từ chối *</label>
+                  <textarea
+                    className="form-control"
+                    rows={3}
+                    value={rejectModal.reason}
+                    onChange={(e) => setRejectModal({ ...rejectModal, reason: e.target.value })}
+                    placeholder="Nhập lý do từ chối để thông báo rõ cho người dân..."
+                    required
+                  />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button type="button" className="btn btn-outline" onClick={() => setRejectModal(null)}>Hủy</button>
+                  <button type="submit" className="btn btn-danger">Xác nhận từ chối</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
 
       {partialModal && (
         <div className="modal-backdrop" onClick={() => setPartialModal(null)}>

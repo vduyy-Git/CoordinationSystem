@@ -73,7 +73,14 @@ export default function PublicPortalPage() {
       <header className="portal-header">
         <div className="portal-header-inner">
           <a href="#top" className="brand-link" aria-label="CoordSystem">
-            <img src="/assets/logo-transparent.png" alt="CoordSystem" />
+            <img
+              src="/assets/logo-transparent.png"
+              alt="CoordSystem"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = '/assets/logo-icon.png';
+              }}
+            />
           </a>
 
           <nav className="portal-nav-links">
