@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -343,6 +344,8 @@ public class AssistanceRequestService {
         allocation.setNote("Nhận tại điểm tập kết trước " + DEADLINE_FMT.format(deadline));
         allocation = allocations.save(allocation);
 
+        List<String> insufficientItems = new ArrayList<>();
+
         for (RequestItem line : lines) {
             BigDecimal remaining = line.getApprovedQuantity();
             if (remaining == null || remaining.signum() <= 0) continue;
@@ -382,8 +385,14 @@ public class AssistanceRequestService {
             }
 
             if (remaining.signum() > 0) {
-                throw new ConflictException("Kho hiện tại không đủ số lượng cho vật tư: " + line.getItem().getName());
+                String unitSymbol = line.getItem().getUnit() != null ? line.getItem().getUnit().getSymbol() : "";
+                String suffix = unitSymbol.isBlank() ? "" : " " + unitSymbol;
+                insufficientItems.add(line.getItem().getName() + " (thiếu " + remaining.stripTrailingZeros().toPlainString() + suffix + ")");
             }
+        }
+
+        if (!insufficientItems.isEmpty()) {
+            throw new ConflictException("Kho hiện tại không đủ số lượng cho vật tư:\n- " + String.join("\n- ", insufficientItems));
         }
     }
 

@@ -47,13 +47,14 @@ function BackArrowIcon() {
 }
 
 export default function AuthModal({ initialTab = 'login', onClose, onAuthenticated }) {
-  const { login } = useAuth();
+  const { login, googleLogin } = useAuth();
   const normalizedInitial = initialTab === 'register' ? 'register' : 'login';
   const [tab, setTab] = useState(normalizedInitial); // 'login' | 'register' | 'forgot'
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [info, setInfo] = useState('');
+  const [googleClientId, setGoogleClientId] = useState(import.meta.env.VITE_GOOGLE_CLIENT_ID || '');
   const [isScrolling, setIsScrolling] = useState(false);
   const scrollTimerRef = useRef(null);
 
@@ -84,6 +85,12 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
   });
 
   useEffect(() => {
+    authApi
+      .googleConfig()
+      .then((cfg) => {
+        if (cfg?.clientId) setGoogleClientId(cfg.clientId);
+      })
+      .catch(() => {});
     return () => {
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
     };
@@ -104,14 +111,56 @@ export default function AuthModal({ initialTab = 'login', onClose, onAuthenticat
     setInfo('');
   };
 
-  const handleGoogleAuth = (mode) => {
+  const handleGoogleAuth = () => {
     setError('');
     setSuccess('');
-    setInfo(
-      mode === 'register'
-        ? 'Tính năng đăng ký bằng Google đang được tích hợp. Vui lòng hoàn tất biểu mẫu đăng ký bên trên.'
-        : 'Tính năng đăng nhập bằng Google đang được tích hợp. Vui lòng đăng nhập bằng Email, SĐT hoặc CCCD.'
-    );
+    setInfo('');
+    if (!googleClientId) {
+      setInfo(
+        'Chưa cấu hình Google Client ID. Vui lòng thêm GOOGLE_CLIENT_ID vào backend/.env.local (và khởi động lại backend) để bật đăng nhập bằng Google.'
+      );
+      return;
+    }
+    const oauth2 = window.google?.accounts?.oauth2;
+    if (!oauth2) {
+      setError('Không thể tải thư viện Google Sign-In. Vui lòng kiểm tra kết nối mạng và thử lại.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const client = oauth2.initTokenClient({
+        client_id: googleClientId,
+        scope: 'openid email profile',
+        callback: async (tokenResponse) => {
+          if (tokenResponse?.error || !tokenResponse?.access_token) {
+            setBusy(false);
+            if (tokenResponse?.error !== 'popup_closed_by_user') {
+              setError('Đăng nhập Google không thành công hoặc đã bị hủy.');
+            }
+            return;
+          }
+          try {
+            const auth = await googleLogin({ accessToken: tokenResponse.access_token });
+            if (onAuthenticated) {
+              onAuthenticated(auth, hasEffectiveRole(auth, 'COORDINATOR') ? '/coord/dashboard' : '/app');
+            }
+            onClose();
+          } catch (err) {
+            setError(err.message);
+          } finally {
+            setBusy(false);
+          }
+        },
+        error_callback: () => {
+          setBusy(false);
+          setError('Không thể mở cửa sổ đăng nhập Google. Vui lòng kiểm tra trình chặn popup.');
+        },
+      });
+      client.requestAccessToken({ prompt: 'select_account' });
+    } catch (err) {
+      setBusy(false);
+      setError(err.message || 'Không thể khởi tạo đăng nhập Google.');
+    }
   };
 
   const handleLogin = async (e) => {

@@ -4,6 +4,7 @@ import com.coordinationsystem.exception.NotFoundException;
 import com.coordinationsystem.model.SupplyMovement;
 import com.coordinationsystem.repository.SupplyMovementRepository;
 import org.springframework.beans.BeanWrapperImpl;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,7 +20,7 @@ public class SupplyMovementService {
     }
 
     public List<SupplyMovement> getAll() {
-        return repository.findAll();
+        return repository.findAll(Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
     }
 
     public SupplyMovement getById(Long id) {

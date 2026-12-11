@@ -3,6 +3,8 @@ import { CheckCircle2, Eye, XCircle } from 'lucide-react';
 import { donationApi } from '../../api/endpoints';
 import { StatusBadge } from '../../components/StatusBadge';
 import RowActionMenu from '../../components/RowActionMenu';
+import ConfirmModal from '../../components/ConfirmModal';
+import AlertModal from '../../components/AlertModal';
 import { DONATION_TYPE_LABELS, formatDate, formatQty } from '../../utils/format';
 
 export default function CoordDonationsPage() {
@@ -11,6 +13,9 @@ export default function CoordDonationsPage() {
   const [filter, setFilter] = useState('all');
   const [detail, setDetail] = useState(null);
   const [rejectModal, setRejectModal] = useState(null); // { id, donationCode, reason }
+  const [confirmState, setConfirmState] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [alertModal, setAlertModal] = useState(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
@@ -37,27 +42,80 @@ export default function CoordDonationsPage() {
     itemsByDonation.get(id).push(line);
   });
 
-  const decide = async (id, action, donationObj = null) => {
-    if (action === 'reject') {
-      setRejectModal({
-        id,
-        donationCode: donationObj?.donationCode || `#${id}`,
-        reason: '',
-      });
-      return;
-    }
+  const executeApprove = async (id) => {
+    setConfirmState(null);
     setError('');
     setMessage('');
+    setConfirmBusy(true);
     try {
       await donationApi.approve(id);
       setMessage('Đã chấp nhận quyên góp, nhập kho và gửi thông báo tới người dân.');
       await loadData();
     } catch (err) {
       setError(err.message);
+      setAlertModal({ title: 'Thông báo', message: err.message, variant: 'error' });
+    } finally {
+      setConfirmBusy(false);
     }
   };
 
-  const submitRejectModal = async (e) => {
+  const decide = (id, action, donationObj = null) => {
+    const code = donationObj?.donationCode || `#${id}`;
+    const donorName = donationObj?.donor?.fullName || code;
+    const donLines = itemsByDonation.get(id) || [];
+    if (action === 'reject') {
+      setRejectModal({
+        id,
+        donationCode: code,
+        donorName,
+        items: donLines.map((l) => `${l.item?.name || 'Vật tư'}: ${formatQty(l.offeredQuantity)} ${l.item?.unit?.symbol || ''}`.trim()),
+        reason: '',
+      });
+      return;
+    }
+    setConfirmState({
+      title: 'Xác nhận',
+      message: (
+        <div>
+          <div>
+            Bạn có chắc chắn muốn duyệt phiếu quyên góp của <strong>{donorName}</strong> không?
+          </div>
+          {donLines.length > 0 && (
+            <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+              {donLines.map((l) => (
+                <li key={l.id}>
+                  {l.item?.name}: {formatQty(l.offeredQuantity)} {l.item?.unit?.symbol}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ),
+      confirmLabel: 'Duyệt',
+      variant: 'success',
+      onConfirm: () => executeApprove(id),
+    });
+  };
+
+  const executeReject = async (id, cleanReason) => {
+    setConfirmState(null);
+    setRejectModal(null);
+    setError('');
+    setMessage('');
+    setConfirmBusy(true);
+    try {
+      await donationApi.reject(id, cleanReason);
+      setMessage('Đã từ chối phiếu quyên góp và gửi thông báo tới người dân.');
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+      setAlertModal({ title: 'Thông báo', message: err.message, variant: 'error' });
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
+
+  const submitRejectModal = (e) => {
     e.preventDefault();
     if (!rejectModal) return;
     const cleanReason = rejectModal.reason.trim();
@@ -65,16 +123,31 @@ export default function CoordDonationsPage() {
       setError('Vui lòng nhập lý do từ chối.');
       return;
     }
-    setError('');
-    setMessage('');
-    try {
-      await donationApi.reject(rejectModal.id, cleanReason);
-      setRejectModal(null);
-      setMessage('Đã từ chối phiếu quyên góp và gửi thông báo tới người dân.');
-      await loadData();
-    } catch (err) {
-      setError(err.message);
-    }
+    const snapshot = { ...rejectModal };
+    setRejectModal(null);
+    setConfirmState({
+      title: 'Xác nhận',
+      message: (
+        <div>
+          <div>
+            Bạn có chắc chắn muốn từ chối phiếu quyên góp của <strong>{snapshot.donorName || snapshot.donationCode}</strong> không?
+          </div>
+          {snapshot.items?.length > 0 && (
+            <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+              {snapshot.items.map((itemText, idx) => (
+                <li key={idx}>{itemText}</li>
+              ))}
+            </ul>
+          )}
+          <div style={{ marginTop: 8, fontSize: '0.84rem', color: 'var(--text-light)' }}>
+            Lý do: {cleanReason}
+          </div>
+        </div>
+      ),
+      confirmLabel: 'Từ chối',
+      variant: 'danger',
+      onConfirm: () => executeReject(snapshot.id, cleanReason),
+    });
   };
 
   const inspectDonation = async (donation) => {
@@ -159,7 +232,7 @@ export default function CoordDonationsPage() {
                               label: 'Duyệt nhập kho',
                               icon: CheckCircle2,
                               variant: 'success',
-                              onClick: () => decide(d.id, 'approve'),
+                              onClick: () => decide(d.id, 'approve', d),
                             },
                             d.status === 'PENDING' && {
                               label: 'Từ chối',
@@ -263,6 +336,25 @@ export default function CoordDonationsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(confirmState)}
+        title={confirmState?.title}
+        message={confirmState?.message}
+        confirmLabel={confirmState?.confirmLabel}
+        variant={confirmState?.variant}
+        busy={confirmBusy}
+        onConfirm={confirmState?.onConfirm}
+        onCancel={() => !confirmBusy && setConfirmState(null)}
+      />
+
+      <AlertModal
+        open={Boolean(alertModal)}
+        title={alertModal?.title}
+        message={alertModal?.message}
+        variant={alertModal?.variant}
+        onClose={() => setAlertModal(null)}
+      />
     </div>
   );
 }

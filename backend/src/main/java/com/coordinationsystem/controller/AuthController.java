@@ -32,6 +32,19 @@ public class AuthController {
         return ApiResponse.success("Đăng nhập thành công", service.login(request.identifier(), request.password()));
     }
 
+    @GetMapping("/google-config")
+    public ApiResponse<GoogleConfigResponse> googleConfig() {
+        String clientId = service.getGoogleClientId();
+        return ApiResponse.success("Cấu hình Google Sign-In",
+                new GoogleConfigResponse(clientId != null && !clientId.isBlank(), clientId == null ? "" : clientId));
+    }
+
+    @PostMapping("/google")
+    public ApiResponse<AuthResponse> googleLogin(@RequestBody GoogleLoginRequest request) {
+        return ApiResponse.success("Đăng nhập Google thành công",
+                service.loginWithGoogle(request.credential(), request.accessToken()));
+    }
+
     @PostMapping("/forgot-password")
     public ApiResponse<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         service.resetPassword(request.identifier(), request.verificationContact(), request.newPassword());
@@ -44,6 +57,8 @@ public class AuthController {
     }
 
     public record LoginRequest(@JsonAlias("email") @NotBlank String identifier, @NotBlank String password) { }
+    public record GoogleLoginRequest(String credential, String accessToken) { }
+    public record GoogleConfigResponse(boolean enabled, String clientId) { }
     public record ForgotPasswordRequest(@NotBlank String identifier, @NotBlank String verificationContact,
                                         @NotBlank @jakarta.validation.constraints.Size(min = 8, max = 72) String newPassword) { }
 }

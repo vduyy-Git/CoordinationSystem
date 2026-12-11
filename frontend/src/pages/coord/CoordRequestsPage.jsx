@@ -3,6 +3,8 @@ import { CheckCircle2, Eye, Phone, XCircle } from 'lucide-react';
 import { attachmentApi, requestApi, serviceApi } from '../../api/endpoints';
 import { PriorityBadge, StatusBadge } from '../../components/StatusBadge';
 import RowActionMenu from '../../components/RowActionMenu';
+import ConfirmModal from '../../components/ConfirmModal';
+import AlertModal from '../../components/AlertModal';
 import { formatDate, formatQty } from '../../utils/format';
 
 export default function CoordRequestsPage() {
@@ -18,6 +20,9 @@ export default function CoordRequestsPage() {
   // Partial approval / detail modal & reject modal
   const [partialModal, setPartialModal] = useState(null); // { request, lines, reason, attachments }
   const [rejectModal, setRejectModal] = useState(null); // { kind: 'request'|'service', id, label, reason }
+  const [confirmState, setConfirmState] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [alertModal, setAlertModal] = useState(null);
 
   const loadData = async () => {
     try {
@@ -36,19 +41,99 @@ export default function CoordRequestsPage() {
     }
   };
 
-  const decideServiceReg = async (id, value, reason = '') => {
+  const formatAlertMessage = (msg) => {
+    const text = String(msg || '');
+    const prefix = 'Kho hiện tại không đủ số lượng cho vật tư:';
+    if (text.startsWith(prefix)) {
+      const rest = text.slice(prefix.length).trim();
+      const rawItems = rest.includes('\n')
+        ? rest.split(/\r?\n/).map((s) => s.replace(/^[-•\s]+/, '').trim()).filter(Boolean)
+        : rest.split(',').map((s) => s.replace(/^[-•\s]+/, '').trim()).filter(Boolean);
+      if (rawItems.length > 0) {
+        return (
+          <div>
+            <div>{prefix}</div>
+            <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+              {rawItems.map((itemText, idx) => (
+                <li key={idx}>{itemText}</li>
+              ))}
+            </ul>
+          </div>
+        );
+      }
+    }
+    return text;
+  };
+
+  const executeServiceReg = async (id, value, reason = '') => {
+    setConfirmState(null);
     setError('');
     setMessage('');
+    setConfirmBusy(true);
     try {
       await serviceApi.updateRegistrationStatus(id, value, reason);
       setMessage(`Đã cập nhật trạng thái yêu cầu dịch vụ/thiết bị -> ${value}.`);
       await loadData();
     } catch (err) {
       setError(err.message);
+      setAlertModal({ title: 'Thông báo', message: formatAlertMessage(err.message), variant: 'error' });
+    } finally {
+      setConfirmBusy(false);
     }
   };
 
-  const submitRejectModal = async (e) => {
+  const decideServiceReg = (id, value, reason = '', regObj = null) => {
+    if (value === 'APPROVED') {
+      const personName = regObj?.user?.fullName || `người dùng #${id}`;
+      const serviceName = regObj?.service?.name || 'Dịch vụ / Thiết bị';
+      setConfirmState({
+        title: 'Xác nhận',
+        message: (
+          <div>
+            <div>
+              Bạn có chắc chắn muốn duyệt yêu cầu của <strong>{personName}</strong> không?
+            </div>
+            <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+              <li>
+                {serviceName}
+                {regObj?.requestDetails ? ` (${regObj.requestDetails})` : ''}
+              </li>
+            </ul>
+          </div>
+        ),
+        confirmLabel: 'Duyệt',
+        variant: 'success',
+        onConfirm: () => executeServiceReg(id, value, reason),
+      });
+      return;
+    }
+    executeServiceReg(id, value, reason);
+  };
+
+  const executeRejectModal = async (target, cleanReason) => {
+    setConfirmState(null);
+    setRejectModal(null);
+    setError('');
+    setMessage('');
+    setConfirmBusy(true);
+    try {
+      if (target.kind === 'request') {
+        await requestApi.reject(target.id, cleanReason);
+        setMessage('Đã từ chối yêu cầu hỗ trợ và gửi thông báo tới người dân.');
+      } else {
+        await serviceApi.updateRegistrationStatus(target.id, 'REJECTED', cleanReason);
+        setMessage('Đã từ chối yêu cầu dịch vụ/thiết bị và gửi thông báo tới người dân.');
+      }
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+      setAlertModal({ title: 'Thông báo', message: formatAlertMessage(err.message), variant: 'error' });
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
+
+  const submitRejectModal = (e) => {
     e.preventDefault();
     if (!rejectModal) return;
     const cleanReason = rejectModal.reason.trim();
@@ -56,21 +141,31 @@ export default function CoordRequestsPage() {
       setError('Vui lòng nhập lý do từ chối.');
       return;
     }
-    setError('');
-    setMessage('');
-    try {
-      if (rejectModal.kind === 'request') {
-        await requestApi.reject(rejectModal.id, cleanReason);
-        setMessage('Đã từ chối yêu cầu hỗ trợ và gửi thông báo tới người dân.');
-      } else {
-        await serviceApi.updateRegistrationStatus(rejectModal.id, 'REJECTED', cleanReason);
-        setMessage('Đã từ chối yêu cầu dịch vụ/thiết bị và gửi thông báo tới người dân.');
-      }
-      setRejectModal(null);
-      await loadData();
-    } catch (err) {
-      setError(err.message);
-    }
+    const snapshot = { ...rejectModal };
+    setRejectModal(null);
+    setConfirmState({
+      title: 'Xác nhận',
+      message: (
+        <div>
+          <div>
+            Bạn có chắc chắn muốn từ chối yêu cầu của <strong>{snapshot.personName || snapshot.label}</strong> không?
+          </div>
+          {snapshot.items?.length > 0 && (
+            <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+              {snapshot.items.map((itemText, idx) => (
+                <li key={idx}>{itemText}</li>
+              ))}
+            </ul>
+          )}
+          <div style={{ marginTop: 8, fontSize: '0.84rem', color: 'var(--text-light)' }}>
+            Lý do: {cleanReason}
+          </div>
+        </div>
+      ),
+      confirmLabel: 'Từ chối',
+      variant: 'danger',
+      onConfirm: () => executeRejectModal(snapshot, cleanReason),
+    });
   };
 
   useEffect(() => {
@@ -85,25 +180,60 @@ export default function CoordRequestsPage() {
     itemsByRequest.get(reqId).push(line);
   });
 
-  const decide = async (id, action, reqObj = null) => {
-    if (action === 'reject') {
-      setRejectModal({
-        kind: 'request',
-        id,
-        label: reqObj ? `${reqObj.requestCode} — ${reqObj.title}` : `#${id}`,
-        reason: '',
-      });
-      return;
-    }
+  const executeApproveRequest = async (id) => {
+    setConfirmState(null);
     setError('');
     setMessage('');
+    setConfirmBusy(true);
     try {
       await requestApi.approve(id);
       setMessage('Đã duyệt toàn bộ yêu cầu và gửi thông báo tới người dân.');
       await loadData();
     } catch (err) {
       setError(err.message);
+      setAlertModal({ title: 'Thông báo', message: formatAlertMessage(err.message), variant: 'error' });
+    } finally {
+      setConfirmBusy(false);
     }
+  };
+
+  const decide = (id, action, reqObj = null) => {
+    const label = reqObj ? `${reqObj.requestCode} — ${reqObj.title}` : `#${id}`;
+    const personName = reqObj?.recipient?.fullName || label;
+    const reqLines = itemsByRequest.get(id) || [];
+    if (action === 'reject') {
+      setRejectModal({
+        kind: 'request',
+        id,
+        label,
+        personName,
+        items: reqLines.map((l) => `${l.item?.name || 'Vật tư'}: ${formatQty(l.requestedQuantity)} ${l.item?.unit?.symbol || ''}`.trim()),
+        reason: '',
+      });
+      return;
+    }
+    setConfirmState({
+      title: 'Xác nhận',
+      message: (
+        <div>
+          <div>
+            Bạn có chắc chắn muốn duyệt yêu cầu của <strong>{personName}</strong> không?
+          </div>
+          {reqLines.length > 0 && (
+            <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+              {reqLines.map((l) => (
+                <li key={l.id}>
+                  {l.item?.name}: {formatQty(l.requestedQuantity)} {l.item?.unit?.symbol}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ),
+      confirmLabel: 'Duyệt',
+      variant: 'success',
+      onConfirm: () => executeApproveRequest(id),
+    });
   };
 
   const openInspectModal = async (req) => {
@@ -116,25 +246,62 @@ export default function CoordRequestsPage() {
     setPartialModal({ request: req, lines, reason: '', attachments });
   };
 
-  const submitPartialApprove = async (e) => {
-    e.preventDefault();
-    if (!partialModal) return;
+  const executePartialApprove = async (snapshot) => {
+    setConfirmState(null);
+    setPartialModal(null);
     setError('');
     setMessage('');
+    setConfirmBusy(true);
     try {
-      await requestApi.approvePartial(partialModal.request.id, {
-        reason: partialModal.reason.trim() || null,
-        items: partialModal.lines.map((l) => ({
+      await requestApi.approvePartial(snapshot.request.id, {
+        reason: snapshot.reason.trim() || null,
+        items: snapshot.lines.map((l) => ({
           requestItemId: l.id,
           approvedQuantity: Number(l.draftApproved),
         })),
       });
-      setMessage(`Đã duyệt một phần yêu cầu ${partialModal.request.requestCode}.`);
-      setPartialModal(null);
+      setMessage(`Đã duyệt một phần yêu cầu ${snapshot.request.requestCode}.`);
       await loadData();
     } catch (err) {
       setError(err.message);
+      setAlertModal({ title: 'Thông báo', message: formatAlertMessage(err.message), variant: 'error' });
+    } finally {
+      setConfirmBusy(false);
     }
+  };
+
+  const submitPartialApprove = (e) => {
+    e.preventDefault();
+    if (!partialModal) return;
+    const snapshot = {
+      ...partialModal,
+      lines: partialModal.lines.map((l) => ({ ...l })),
+    };
+    setPartialModal(null);
+    const personName = snapshot.request?.recipient?.fullName || snapshot.request?.requestCode;
+    const approvedLines = snapshot.lines.filter((l) => Number(l.draftApproved) > 0);
+    setConfirmState({
+      title: 'Xác nhận',
+      message: (
+        <div>
+          <div>
+            Bạn có chắc chắn muốn duyệt yêu cầu của <strong>{personName}</strong> không?
+          </div>
+          {approvedLines.length > 0 && (
+            <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+              {approvedLines.map((l) => (
+                <li key={l.id}>
+                  {l.item?.name}: {formatQty(l.draftApproved)} {l.item?.unit?.symbol}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ),
+      confirmLabel: 'Duyệt',
+      variant: 'primary',
+      onConfirm: () => executePartialApprove(snapshot),
+    });
   };
 
   const processedStatuses = new Set(['APPROVED', 'PARTIALLY_APPROVED', 'ALLOCATING', 'FULFILLING', 'COMPLETED']);
@@ -258,7 +425,7 @@ export default function CoordRequestsPage() {
                               label: 'Duyệt đủ',
                               icon: CheckCircle2,
                               variant: 'success',
-                              onClick: () => decide(req.id, 'approve'),
+                              onClick: () => decide(req.id, 'approve', req),
                             },
                             req.status === 'PENDING' && {
                               label: 'Từ chối',
@@ -318,7 +485,7 @@ export default function CoordRequestsPage() {
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {reg.status === 'PENDING' && (
                           <>
-                            <button type="button" className="btn btn-success btn-sm" onClick={() => decideServiceReg(reg.id, 'APPROVED')}>
+                            <button type="button" className="btn btn-success btn-sm" onClick={() => decideServiceReg(reg.id, 'APPROVED', '', reg)}>
                               Duyệt
                             </button>
                             <button
@@ -329,6 +496,10 @@ export default function CoordRequestsPage() {
                                   kind: 'service',
                                   id: reg.id,
                                   label: reg.service?.name || `Đăng ký #${reg.id}`,
+                                  personName: reg.user?.fullName || reg.service?.name || `Đăng ký #${reg.id}`,
+                                  items: [
+                                    `${reg.service?.name || 'Dịch vụ'}${reg.requestDetails ? ` (${reg.requestDetails})` : ''}`,
+                                  ],
                                   reason: '',
                                 })
                               }
@@ -478,6 +649,25 @@ export default function CoordRequestsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(confirmState)}
+        title={confirmState?.title}
+        message={confirmState?.message}
+        confirmLabel={confirmState?.confirmLabel}
+        variant={confirmState?.variant}
+        busy={confirmBusy}
+        onConfirm={confirmState?.onConfirm}
+        onCancel={() => !confirmBusy && setConfirmState(null)}
+      />
+
+      <AlertModal
+        open={Boolean(alertModal)}
+        title={alertModal?.title}
+        message={alertModal?.message}
+        variant={alertModal?.variant}
+        onClose={() => setAlertModal(null)}
+      />
     </div>
   );
 }

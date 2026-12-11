@@ -35,7 +35,11 @@ export default function CoordMasterDataPage() {
         masterDataApi.partners(),
       ]);
       setInventory(inv);
-      setMovements(mov);
+      const sortedMov = [...(Array.isArray(mov) ? mov : [])].sort((a, b) => {
+        const timeDiff = new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+        return timeDiff !== 0 ? timeDiff : (b.id || 0) - (a.id || 0);
+      });
+      setMovements(sortedMov);
       setItems(itm);
       setCategories(cat);
       setUnits(uni);

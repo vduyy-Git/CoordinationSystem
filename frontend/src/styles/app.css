@@ -1205,11 +1205,11 @@ button, input, select, textarea {
 }
 
 .btn-primary {
-  background: var(--text-dark);
+  background: var(--primary);
   color: #FFFFFF;
 }
 .btn-primary:hover:not(:disabled) {
-  background: #1F2937;
+  background: var(--primary-hover);
 }
 
 .btn-gold {
@@ -1640,8 +1640,14 @@ textarea.form-control {
   max-width: 680px;
   max-height: 90vh;
   overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   box-shadow: var(--shadow-lg);
   border: 1px solid var(--border);
+}
+
+.modal-box::-webkit-scrollbar {
+  display: none;
 }
 
 .modal-box.auth-modal-light {
@@ -1667,6 +1673,15 @@ textarea.form-control {
 
 .modal-body {
   padding: 20px 22px;
+}
+
+.modal-footer {
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
 }
 
 .auth-modal-header {

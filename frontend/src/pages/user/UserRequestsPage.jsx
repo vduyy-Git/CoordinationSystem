@@ -27,12 +27,12 @@ export default function UserRequestsPage() {
   // Form state
   const [supportKind, setSupportKind] = useState('FOOD'); // 'FOOD' | 'EQUIPMENT' | 'SERVICE'
   const [selectedServiceId, setSelectedServiceId] = useState('');
-  const [serviceQuantity, setServiceQuantity] = useState(1);
+  const [serviceQuantity, setServiceQuantity] = useState('');
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState('NORMAL');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [description, setDescription] = useState('');
-  const [lines, setLines] = useState([{ itemId: '', requestedQuantity: 1, note: '' }]);
+  const [lines, setLines] = useState([{ itemId: '', requestedQuantity: '', note: '' }]);
   const [evidenceUrl, setEvidenceUrl] = useState('');
   const [evidenceType, setEvidenceType] = useState('IMAGE');
   const [evidenceFileName, setEvidenceFileName] = useState('');
@@ -76,14 +76,6 @@ export default function UserRequestsPage() {
       if (!deliveryAddress && prof?.address) {
         setDeliveryAddress([prof.address, prof.ward].filter(Boolean).join(', '));
       }
-      if (catRows.length > 0 && lines[0]?.itemId === '') {
-        const defaultList = catRows.filter((item) => !isEquipmentItem(item));
-        const first = (defaultList[0] || catRows[0])?.id;
-        setLines([{ itemId: first ? String(first) : '', requestedQuantity: 1, note: '' }]);
-      }
-      if (Array.isArray(svcRows) && svcRows.length > 0 && !selectedServiceId) {
-        setSelectedServiceId(String(svcRows[0].id));
-      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -118,20 +110,16 @@ export default function UserRequestsPage() {
 
   const handleSupportKindChange = (nextKind) => {
     setSupportKind(nextKind);
-    if (nextKind === 'EQUIPMENT') {
-      const eq = itemsCatalog.filter(isEquipmentItem);
-      const first = (eq[0] || itemsCatalog[0])?.id;
-      setLines([{ itemId: first ? String(first) : '', requestedQuantity: 1, note: '' }]);
-    } else if (nextKind === 'FOOD') {
-      const food = itemsCatalog.filter((item) => !isEquipmentItem(item));
-      const first = (food[0] || itemsCatalog[0])?.id;
-      setLines([{ itemId: first ? String(first) : '', requestedQuantity: 1, note: '' }]);
+    if (nextKind === 'EQUIPMENT' || nextKind === 'FOOD') {
+      setLines([{ itemId: '', requestedQuantity: '', note: '' }]);
+    } else if (nextKind === 'SERVICE') {
+      setSelectedServiceId('');
+      setServiceQuantity('');
     }
   };
 
   const addLine = () => {
-    const firstId = filteredItems[0]?.id ? String(filteredItems[0].id) : '';
-    setLines([...lines, { itemId: firstId, requestedQuantity: 1, note: '' }]);
+    setLines([...lines, { itemId: '', requestedQuantity: '', note: '' }]);
   };
 
   const removeLine = (index) => {
@@ -140,7 +128,17 @@ export default function UserRequestsPage() {
   };
 
   const updateLine = (index, field, value) => {
-    setLines(lines.map((l, i) => (i === index ? { ...l, [field]: value } : l)));
+    setLines(lines.map((l, i) => {
+      if (i !== index) return l;
+      if (field === 'itemId') {
+        return {
+          ...l,
+          itemId: value,
+          requestedQuantity: value ? (l.requestedQuantity || 1) : '',
+        };
+      }
+      return { ...l, [field]: value };
+    }));
   };
 
   const handleSubmit = async (e) => {
@@ -176,7 +174,8 @@ export default function UserRequestsPage() {
         });
         setTitle('');
         setDescription('');
-        setServiceQuantity(1);
+        setSelectedServiceId('');
+        setServiceQuantity('');
         setEvidenceUrl('');
         setEvidenceFileName('');
         setMessage('Đã gửi yêu cầu hỗ trợ dịch vụ / thiết bị thành công.');
@@ -225,8 +224,7 @@ export default function UserRequestsPage() {
       setDescription('');
       setEvidenceUrl('');
       setEvidenceFileName('');
-      const firstId = filteredItems[0]?.id ? String(filteredItems[0].id) : '';
-      setLines([{ itemId: firstId, requestedQuantity: 1, note: '' }]);
+      setLines([{ itemId: '', requestedQuantity: '', note: '' }]);
       setMessage(`Đã gửi yêu cầu ${created.requestCode} thành công.`);
       await loadAll();
     } catch (err) {
@@ -416,7 +414,11 @@ export default function UserRequestsPage() {
                   <select
                     className="form-control"
                     value={selectedServiceId}
-                    onChange={(e) => setSelectedServiceId(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSelectedServiceId(val);
+                      setServiceQuantity(val ? (serviceQuantity || 1) : '');
+                    }}
                     required
                   >
                     <option value="">-- Chọn dịch vụ / thiết bị --</option>

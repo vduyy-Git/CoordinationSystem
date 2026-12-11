@@ -48,6 +48,12 @@ export function AuthProvider({ children }) {
     return auth;
   };
 
+  const googleLogin = async (payload) => {
+    const auth = await authApi.googleLogin(payload);
+    setUser(auth);
+    return auth;
+  };
+
   const logout = () => {
     clearSession();
     setUser(null);
@@ -69,6 +75,7 @@ export function AuthProvider({ children }) {
         isAdmin,
         hasRole: (role) => isAuthenticated && hasEffectiveRole(user, role),
         login,
+        googleLogin,
         logout,
         refreshMe,
       }}

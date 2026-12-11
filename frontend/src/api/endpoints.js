@@ -6,6 +6,12 @@ export const authApi = {
     setSession(auth);
     return auth;
   },
+  googleConfig: () => apiClient.get('/auth/google-config'),
+  async googleLogin(payload) {
+    const auth = await apiClient.post('/auth/google', payload);
+    setSession(auth);
+    return auth;
+  },
   register: (payload) => apiClient.post('/auth/register', payload),
   staffRegister: (payload) => apiClient.post('/auth/staff-registration', payload),
   forgotPassword: (payload) => apiClient.post('/auth/forgot-password', payload),

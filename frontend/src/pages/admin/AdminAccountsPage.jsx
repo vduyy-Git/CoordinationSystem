@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, Phone, Plus, ShieldCheck, Unlock, X } from 'lucide-react';
 import { adminApi } from '../../api/endpoints';
+import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
 import RowActionMenu from '../../components/RowActionMenu';
 import { formatDate, initials } from '../../utils/format';
@@ -29,6 +30,7 @@ const EMPTY_CREATE_FORM = {
 };
 
 export default function AdminAccountsPage() {
+  const { user: currentUser } = useAuth();
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
   const [userRoles, setUserRoles] = useState([]);
@@ -184,13 +186,28 @@ export default function AdminAccountsPage() {
     }
   };
 
-  const filtered = users.filter((u) => {
-    const uRoles = (assignmentsByUser.get(u.id) || []).map((ur) => ur.role?.roleName);
-    if (roleFilter && !uRoles.includes(roleFilter)) return false;
-    if (statusFilter && u.status !== statusFilter) return false;
-    const text = `${u.fullName} ${u.email} ${u.phone || ''} ${u.citizenId || ''} ${u.ward || ''} ${u.beneficiaryGroup || ''}`.toLowerCase();
-    return !search.trim() || text.includes(search.trim().toLowerCase());
-  });
+  const isCurrentUser = (u) => {
+    if (!currentUser || !u) return false;
+    const currentId = currentUser.userId ?? currentUser.id;
+    if (currentId != null && u.id != null && Number(u.id) === Number(currentId)) {
+      return true;
+    }
+    return Boolean(
+      currentUser.email &&
+        u.email &&
+        u.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()
+    );
+  };
+
+  const filtered = users
+    .filter((u) => {
+      const uRoles = (assignmentsByUser.get(u.id) || []).map((ur) => ur.role?.roleName);
+      if (roleFilter && !uRoles.includes(roleFilter)) return false;
+      if (statusFilter && u.status !== statusFilter) return false;
+      const text = `${u.fullName} ${u.email} ${u.phone || ''} ${u.citizenId || ''} ${u.ward || ''} ${u.beneficiaryGroup || ''}`.toLowerCase();
+      return !search.trim() || text.includes(search.trim().toLowerCase());
+    })
+    .sort((a, b) => Number(isCurrentUser(b)) - Number(isCurrentUser(a)));
 
   return (
     <div>
@@ -264,6 +281,11 @@ export default function AdminAccountsPage() {
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontWeight: 700, color: 'var(--text-dark)', lineHeight: 1.3 }}>
                               {u.fullName}
+                              {isCurrentUser(u) && (
+                                <span style={{ marginLeft: 6, fontSize: '0.75rem', fontWeight: 600, color: 'var(--primary)' }}>
+                                  (Bạn)
+                                </span>
+                              )}
                             </div>
                             <div style={{ fontSize: '0.78rem', color: 'var(--text-light)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {u.email}

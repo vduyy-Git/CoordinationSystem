@@ -349,7 +349,7 @@ export default function CoordServiceRegistrationsPage() {
 
       {modalOpen && (
         <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
-          <div className="modal-panel" style={{ maxWidth: 680 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-box" style={{ maxWidth: 680 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
                 <h3 style={{ margin: 0 }}>
@@ -361,7 +361,7 @@ export default function CoordServiceRegistrationsPage() {
               </div>
               <button
                 type="button"
-                className="icon-close-btn"
+                className="btn btn-ghost btn-sm"
                 aria-label="Đóng"
                 onClick={() => setModalOpen(false)}
               >

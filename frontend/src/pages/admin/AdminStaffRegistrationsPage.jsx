@@ -3,12 +3,17 @@ import { CheckCircle2, XCircle } from 'lucide-react';
 import { adminApi } from '../../api/endpoints';
 import { StatusBadge } from '../../components/StatusBadge';
 import RowActionMenu from '../../components/RowActionMenu';
+import ConfirmModal from '../../components/ConfirmModal';
+import AlertModal from '../../components/AlertModal';
 import { formatDateTime } from '../../utils/format';
 
 export default function AdminStaffRegistrationsPage() {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [confirmState, setConfirmState] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [alertModal, setAlertModal] = useState(null);
 
   const loadData = () => {
     adminApi
@@ -22,8 +27,10 @@ export default function AdminStaffRegistrationsPage() {
   }, []);
 
   const decide = async (id, action) => {
+    setConfirmState(null);
     setError('');
     setMessage('');
+    setConfirmBusy(true);
     try {
       if (action === 'approve') await adminApi.approveStaff(id);
       else await adminApi.rejectStaff(id);
@@ -31,7 +38,29 @@ export default function AdminStaffRegistrationsPage() {
       loadData();
     } catch (err) {
       setError(err.message);
+      setAlertModal({ title: 'Thông báo', message: err.message, variant: 'error' });
+    } finally {
+      setConfirmBusy(false);
     }
+  };
+
+  const askDecide = (row, action) => {
+    const isApprove = action === 'approve';
+    setConfirmState({
+      title: 'Xác nhận',
+      message: isApprove ? (
+        <div>
+          Bạn có chắc chắn muốn duyệt hồ sơ cán bộ của <strong>{row.fullName}</strong> ({row.email}) và cấp tài khoản COORDINATOR không?
+        </div>
+      ) : (
+        <div>
+          Bạn có chắc chắn muốn từ chối hồ sơ đăng ký cán bộ của <strong>{row.fullName}</strong> ({row.email}) không?
+        </div>
+      ),
+      confirmLabel: isApprove ? 'Duyệt' : 'Từ chối',
+      variant: isApprove ? 'success' : 'danger',
+      onConfirm: () => decide(row.id, action),
+    });
   };
 
   return (
@@ -79,8 +108,8 @@ export default function AdminStaffRegistrationsPage() {
                       {r.status === 'PENDING' ? (
                         <RowActionMenu
                           actions={[
-                            { label: 'Phê duyệt', icon: CheckCircle2, variant: 'success', onClick: () => decide(r.id, 'approve') },
-                            { label: 'Từ chối', icon: XCircle, variant: 'danger', dividerBefore: true, onClick: () => decide(r.id, 'reject') },
+                            { label: 'Phê duyệt', icon: CheckCircle2, variant: 'success', onClick: () => askDecide(r, 'approve') },
+                            { label: 'Từ chối', icon: XCircle, variant: 'danger', dividerBefore: true, onClick: () => askDecide(r, 'reject') },
                           ]}
                         />
                       ) : (
@@ -96,6 +125,25 @@ export default function AdminStaffRegistrationsPage() {
           </table>
         </div>
       </div>
+
+      <ConfirmModal
+        open={Boolean(confirmState)}
+        title={confirmState?.title}
+        message={confirmState?.message}
+        confirmLabel={confirmState?.confirmLabel}
+        variant={confirmState?.variant}
+        busy={confirmBusy}
+        onConfirm={confirmState?.onConfirm}
+        onCancel={() => !confirmBusy && setConfirmState(null)}
+      />
+
+      <AlertModal
+        open={Boolean(alertModal)}
+        title={alertModal?.title}
+        message={alertModal?.message}
+        variant={alertModal?.variant}
+        onClose={() => setAlertModal(null)}
+      />
     </div>
   );
 }
