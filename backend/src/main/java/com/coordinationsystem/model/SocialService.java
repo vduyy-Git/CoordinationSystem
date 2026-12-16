@@ -15,7 +15,7 @@ public class SocialService {
     @Column(nullable = false, length = 150)
     private String name;
 
-    @Column(columnDefinition = "nvarchar(max)")
+    @Column(columnDefinition = "text")
     private String description;
 
     @Column(name = "service_type", nullable = false, length = 50)

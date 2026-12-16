@@ -26,6 +26,6 @@ public class RequestItem {
     @Column(name = "approved_quantity", nullable = false, precision = 12, scale = 2)
     private BigDecimal approvedQuantity = BigDecimal.ZERO;
 
-    @Column(columnDefinition = "nvarchar(max)")
+    @Column(columnDefinition = "text")
     private String note;
 }

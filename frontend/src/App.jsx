@@ -6,7 +6,6 @@ import PublicPortalPage from './pages/PublicPortalPage';
 import UserDashboardPage from './pages/user/UserDashboardPage';
 import UserRequestsPage from './pages/user/UserRequestsPage';
 import UserDonationsPage from './pages/user/UserDonationsPage';
-import UserTrackingPage from './pages/user/UserTrackingPage';
 import UserCatalogServicesPage from './pages/user/UserCatalogServicesPage';
 import UserNotificationsPage from './pages/user/UserNotificationsPage';
 import ProfilePage from './pages/user/ProfilePage';
@@ -18,7 +17,6 @@ import CoordMasterDataPage from './pages/coord/CoordMasterDataPage';
 import CoordServiceRegistrationsPage from './pages/coord/CoordServiceRegistrationsPage';
 import CoordReportsPage from './pages/coord/CoordReportsPage';
 import AdminAccountsPage from './pages/admin/AdminAccountsPage';
-import AdminStaffRegistrationsPage from './pages/admin/AdminStaffRegistrationsPage';
 import AdminServicesPage from './pages/admin/AdminServicesPage';
 import AdminStatisticsPage from './pages/admin/AdminStatisticsPage';
 
@@ -51,7 +49,6 @@ export default function App() {
             <Route index element={<UserDashboardPage />} />
             <Route path="requests" element={<UserRequestsPage />} />
             <Route path="donations" element={<UserDonationsPage />} />
-            <Route path="tracking" element={<UserTrackingPage />} />
             <Route path="catalog" element={<UserCatalogServicesPage />} />
             <Route path="notifications" element={<UserNotificationsPage />} />
             <Route path="profile" element={<ProfilePage />} />
@@ -85,7 +82,6 @@ export default function App() {
             }
           >
             <Route path="accounts" element={<AdminAccountsPage />} />
-            <Route path="staff" element={<AdminStaffRegistrationsPage />} />
             <Route path="services" element={<Navigate to="/admin/statistics" replace />} />
             <Route path="statistics" element={<AdminStatisticsPage />} />
           </Route>

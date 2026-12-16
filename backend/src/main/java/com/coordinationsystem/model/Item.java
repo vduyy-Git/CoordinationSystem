@@ -21,7 +21,7 @@ public class Item {
     @Column(nullable = false, length = 150)
     private String name;
 
-    @Column(columnDefinition = "nvarchar(max)")
+    @Column(columnDefinition = "text")
     private String description;
 
     @Column(nullable = false, length = 30)

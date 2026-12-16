@@ -26,7 +26,7 @@ public class Donation {
     @Column(name = "donation_type", nullable = false, length = 30)
     private String donationType = "DONATED";
 
-    @Column(columnDefinition = "nvarchar(max)")
+    @Column(columnDefinition = "text")
     private String note;
 
     @Column(nullable = false, length = 30)

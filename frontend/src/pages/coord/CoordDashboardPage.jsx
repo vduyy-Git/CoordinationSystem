@@ -8,7 +8,6 @@ import {
   donationApi,
   masterDataApi,
   requestApi,
-  shipmentApi,
 } from '../../api/endpoints';
 import { PriorityBadge, StatusBadge } from '../../components/StatusBadge';
 import CountUpNumber from '../../components/CountUpNumber';
@@ -20,7 +19,6 @@ export default function CoordDashboardPage() {
     requests: [],
     donations: [],
     allocations: [],
-    shipments: [],
     inventory: [],
     points: [],
   });
@@ -32,12 +30,11 @@ export default function CoordDashboardPage() {
       requestApi.all(),
       donationApi.all(),
       allocationApi.all(),
-      shipmentApi.all(),
       catalogApi.inventorySummary(),
       masterDataApi.collectionPoints(),
     ])
-      .then(([summary, requests, donations, allocations, shipments, inventory, points]) => {
-        setState({ summary, requests, donations, allocations, shipments, inventory, points });
+      .then(([summary, requests, donations, allocations, inventory, points]) => {
+        setState({ summary, requests, donations, allocations, inventory, points });
       })
       .catch((err) => setError(err.message));
   }, []);
@@ -106,7 +103,7 @@ export default function CoordDashboardPage() {
             <span className="hero-bento-icon info"><Scale size={16} strokeWidth={1.75} /></span>
           </div>
           <div className="stat-val"><CountUpNumber value={state.allocations.length} /></div>
-          <div className="stat-sub"><CountUpNumber value={state.shipments.length} /> chuyến vận chuyển</div>
+          <div className="stat-sub">Đợt xuất kho điều phối</div>
         </div>
         <div className="stat-card green reveal-text reveal-delay-4">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>

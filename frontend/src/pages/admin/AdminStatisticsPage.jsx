@@ -295,7 +295,7 @@ export default function AdminStatisticsPage() {
             label: 'Phân bổ & Bàn giao',
             value: Number(fulfill.allocationsTotal ?? 0),
             display: String(fulfill.allocationsTotal ?? 0),
-            sub: `Vận chuyển: ${fulfill.shipmentsTotal ?? 0} · Xác nhận: ${fulfill.deliveryConfirmationsTotal ?? 0}`,
+            sub: `Tổng đợt phân bổ kho`,
             color: '#15803D',
           },
           {
@@ -353,7 +353,7 @@ export default function AdminStatisticsPage() {
             Hạ tầng &amp; Xuất báo cáo nhanh (CSV)
           </div>
           <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-            Danh mục: <strong>{inv.totalCategories ?? 0}</strong> · Điểm tập kết: <strong>{inv.totalCollectionPoints ?? 0}</strong> · Đối tác vận chuyển: <strong>{inv.totalShippingPartners ?? 0}</strong> · Biến động kho: <strong>{inv.movementsTotal ?? 0}</strong>
+            Danh mục: <strong>{inv.totalCategories ?? 0}</strong> · Điểm tập kết: <strong>{inv.totalCollectionPoints ?? 0}</strong> · Biến động kho: <strong>{inv.movementsTotal ?? 0}</strong>
           </div>
         </div>
         <div className="card-body" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -361,7 +361,6 @@ export default function AdminStatisticsPage() {
             { key: 'requests', label: 'Xuất Yêu cầu hỗ trợ' },
             { key: 'donations', label: 'Xuất Quyên góp' },
             { key: 'allocations', label: 'Xuất Phân bổ' },
-            { key: 'shipments', label: 'Xuất Vận chuyển' },
             { key: 'inventory', label: 'Xuất Tồn kho' },
           ].map((btn) => (
             <button

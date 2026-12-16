@@ -29,6 +29,6 @@ public class Allocation {
     @Column(name = "allocated_at", nullable = false, insertable = false, updatable = false)
     private LocalDateTime allocatedAt;
 
-    @Column(columnDefinition = "nvarchar(max)")
+    @Column(columnDefinition = "text")
     private String note;
 }

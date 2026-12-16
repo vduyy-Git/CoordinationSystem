@@ -17,7 +17,6 @@ import com.coordinationsystem.repository.DonationItemRepository;
 import com.coordinationsystem.repository.RequestItemRepository;
 import com.coordinationsystem.repository.SupplyMovementRepository;
 import com.coordinationsystem.repository.UserRepository;
-import com.coordinationsystem.repository.ShipmentItemRepository;
 import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,12 +35,11 @@ public class AllocationService {
     private final DonationItemRepository donationItems;
     private final SupplyMovementRepository movements;
     private final UserRepository users;
-    private final ShipmentItemRepository shipmentItems;
 
     public AllocationService(AllocationRepository repository, AllocationItemRepository allocationItems,
                              AssistanceRequestRepository requests, RequestItemRepository requestItems,
                              DonationItemRepository donationItems, SupplyMovementRepository movements,
-                             UserRepository users, ShipmentItemRepository shipmentItems) {
+                             UserRepository users) {
         this.repository = repository;
         this.allocationItems = allocationItems;
         this.requests = requests;
@@ -49,7 +47,6 @@ public class AllocationService {
         this.donationItems = donationItems;
         this.movements = movements;
         this.users = users;
-        this.shipmentItems = shipmentItems;
     }
 
     public List<Allocation> getAll() {
@@ -149,9 +146,6 @@ public class AllocationService {
         var actor = users.findByEmailIgnoreCase(actorEmail)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy người thao tác"));
         for (AllocationItem line : lines) {
-            boolean hasActiveShipment = shipmentItems.findByAllocationItem_Id(line.getId()).stream()
-                    .anyMatch(item -> !List.of("CANCELLED", "FAILED").contains(item.getShipment().getStatus()));
-            if (hasActiveShipment) throw new ConflictException("Hãy hủy hoặc kết thúc shipment trước khi hủy phân bổ");
             DonationItem donationItem = donationItems.findLockedById(line.getDonationItem().getId())
                     .orElseThrow(() -> new NotFoundException("Không tìm thấy vật tư tồn kho"));
             if (donationItem.getReservedQuantity().compareTo(line.getQuantity()) < 0) {

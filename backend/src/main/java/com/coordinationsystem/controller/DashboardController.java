@@ -21,15 +21,11 @@ public class DashboardController {
     private final AssistanceRequestRepository requests;
     private final DonationRepository donations;
     private final AllocationRepository allocations;
-    private final ShipmentRepository shipments;
-    private final DeliveryConfirmationRepository confirmations;
     private final UserRepository users;
     private final UserRoleRepository userRoles;
-    private final StaffRegistrationRepository staffRegistrations;
     private final ItemRepository items;
     private final CategoryRepository categories;
     private final CollectionPointRepository collectionPoints;
-    private final ShippingPartnerRepository shippingPartners;
     private final SocialServiceRepository socialServices;
     private final ServiceRegistrationRepository serviceRegistrations;
     private final RequestItemRepository requestItems;
@@ -38,19 +34,17 @@ public class DashboardController {
     private final InventoryService inventoryService;
 
     public DashboardController(AssistanceRequestRepository requests, DonationRepository donations,
-                               AllocationRepository allocations, ShipmentRepository shipments,
-                               DeliveryConfirmationRepository confirmations, UserRepository users,
-                               UserRoleRepository userRoles, StaffRegistrationRepository staffRegistrations,
+                               AllocationRepository allocations, UserRepository users,
+                               UserRoleRepository userRoles,
                                ItemRepository items, CategoryRepository categories,
-                               CollectionPointRepository collectionPoints, ShippingPartnerRepository shippingPartners,
+                               CollectionPointRepository collectionPoints,
                                SocialServiceRepository socialServices, ServiceRegistrationRepository serviceRegistrations,
                                RequestItemRepository requestItems, DonationItemRepository donationItems,
                                SupplyMovementRepository supplyMovements, InventoryService inventoryService) {
         this.requests = requests; this.donations = donations; this.allocations = allocations;
-        this.shipments = shipments; this.confirmations = confirmations; this.users = users;
-        this.userRoles = userRoles; this.staffRegistrations = staffRegistrations;
+        this.users = users; this.userRoles = userRoles;
         this.items = items; this.categories = categories;
-        this.collectionPoints = collectionPoints; this.shippingPartners = shippingPartners;
+        this.collectionPoints = collectionPoints;
         this.socialServices = socialServices; this.serviceRegistrations = serviceRegistrations;
         this.requestItems = requestItems; this.donationItems = donationItems;
         this.supplyMovements = supplyMovements; this.inventoryService = inventoryService;
@@ -62,14 +56,11 @@ public class DashboardController {
                 a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_COORDINATOR"));
         var requestRows = coordinator ? requests.findAll() : requests.findByRecipient_EmailIgnoreCaseOrderByCreatedAtDesc(auth.getName());
         var donationRows = coordinator ? donations.findAll() : donations.findByDonor_EmailIgnoreCaseOrderByCreatedAtDesc(auth.getName());
-        var shipmentRows = coordinator ? shipments.findAll() : shipments.findForRecipient(auth.getName());
         var data = Map.<String, Object>of(
                 "scope", coordinator ? "COORDINATION" : "PERSONAL",
                 "requests", requestRows.size(), "requestsByStatus", requestRows.stream().collect(Collectors.groupingBy(r -> r.getStatus(), Collectors.counting())),
                 "donations", donationRows.size(), "donationsByStatus", donationRows.stream().collect(Collectors.groupingBy(d -> d.getStatus(), Collectors.counting())),
                 "allocations", coordinator ? allocations.count() : 0L,
-                "shipments", shipmentRows.size(), "shipmentsByStatus", shipmentRows.stream().collect(Collectors.groupingBy(s -> s.getStatus(), Collectors.counting())),
-                "deliveryConfirmations", coordinator ? confirmations.count() : confirmations.findByRecipient_EmailIgnoreCaseOrderByConfirmedAtDesc(auth.getName()).size(),
                 "beneficiaries", coordinator ? users.findAll().stream().filter(u -> u.getCitizenId() != null || u.getBeneficiaryGroup() != null).count() : 0L);
         return ApiResponse.success("Tổng quan hệ thống", data);
     }
@@ -79,13 +70,10 @@ public class DashboardController {
     public ApiResponse<Map<String, Object>> report() {
         var requestRows = requests.findAll();
         var donationRows = donations.findAll();
-        var shipmentRows = shipments.findAll();
         var data = Map.<String, Object>of(
                 "requests", requestRows.size(), "requestsByStatus", requestRows.stream().collect(Collectors.groupingBy(r -> r.getStatus(), Collectors.counting())),
                 "donations", donationRows.size(), "donationsByStatus", donationRows.stream().collect(Collectors.groupingBy(d -> d.getStatus(), Collectors.counting())),
-                "allocations", allocations.count(), "shipments", shipmentRows.size(),
-                "shipmentsByStatus", shipmentRows.stream().collect(Collectors.groupingBy(s -> s.getStatus(), Collectors.counting())),
-                "deliveryConfirmations", confirmations.count(),
+                "allocations", allocations.count(),
                 "beneficiaries", users.findAll().stream().filter(u -> u.getCitizenId() != null || u.getBeneficiaryGroup() != null).count());
         return ApiResponse.success("Báo cáo tổng hợp", data);
     }
@@ -95,13 +83,11 @@ public class DashboardController {
     public ApiResponse<Map<String, Object>> adminStatistics() {
         var userRows = users.findAll();
         var userRoleRows = userRoles.findAll();
-        var staffRows = staffRegistrations.findAll();
         var requestRows = requests.findAll();
         var requestItemRows = requestItems.findAll();
         var donationRows = donations.findAll();
         var donationItemRows = donationItems.findAll();
         var allocationRows = allocations.findAll();
-        var shipmentRows = shipments.findAll();
         var inventoryRows = inventoryService.summary();
         var movementRows = supplyMovements.findAll();
         var serviceRows = socialServices.findAll();
@@ -129,9 +115,7 @@ public class DashboardController {
                 "active", userRows.stream().filter(u -> "ACTIVE".equalsIgnoreCase(u.getStatus())).count(),
                 "locked", userRows.stream().filter(u -> !"ACTIVE".equalsIgnoreCase(u.getStatus())).count(),
                 "beneficiaries", userRows.stream().filter(u -> u.getCitizenId() != null || u.getBeneficiaryGroup() != null).count(),
-                "byRole", userRoleRows.stream().collect(Collectors.groupingBy(ur -> ur.getRole().getRoleName(), Collectors.counting())),
-                "staffRegistrationsTotal", staffRows.size(),
-                "staffRegistrationsByStatus", staffRows.stream().collect(Collectors.groupingBy(sr -> sr.getStatus(), Collectors.counting()))
+                "byRole", userRoleRows.stream().collect(Collectors.groupingBy(ur -> ur.getRole().getRoleName(), Collectors.counting()))
         ));
         result.put("assistanceRequests", Map.of(
                 "total", requestRows.size(),
@@ -149,16 +133,12 @@ public class DashboardController {
         ));
         result.put("fulfillment", Map.of(
                 "allocationsTotal", allocationRows.size(),
-                "allocationsByStatus", allocationRows.stream().collect(Collectors.groupingBy(a -> a.getStatus(), Collectors.counting())),
-                "shipmentsTotal", shipmentRows.size(),
-                "shipmentsByStatus", shipmentRows.stream().collect(Collectors.groupingBy(s -> s.getStatus(), Collectors.counting())),
-                "deliveryConfirmationsTotal", confirmations.count()
+                "allocationsByStatus", allocationRows.stream().collect(Collectors.groupingBy(a -> a.getStatus(), Collectors.counting()))
         ));
         result.put("inventory", Map.of(
                 "totalItems", items.count(),
                 "totalCategories", categories.count(),
                 "totalCollectionPoints", collectionPoints.count(),
-                "totalShippingPartners", shippingPartners.count(),
                 "totalStockAvailable", totalStockAvailable,
                 "lowStockItemsCount", inventoryRows.stream().filter(inv -> inv.available() != null && inv.available().compareTo(BigDecimal.valueOf(10)) < 0).count(),
                 "movementsTotal", movementRows.size(),

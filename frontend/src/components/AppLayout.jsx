@@ -103,11 +103,6 @@ const ROUTE_META = {
     subtitle: 'Quản lý người dùng, thông tin hộ thụ hưởng, khóa/mở khóa và gán vai trò',
     icon: Users,
   },
-  '/admin/staff': {
-    title: 'Duyệt hồ sơ cán bộ',
-    subtitle: 'Xem xét hồ sơ cán bộ điều phối và phê duyệt quyền truy cập',
-    icon: BadgeCheck,
-  },
   '/admin/services': {
     title: 'Quản trị dịch vụ xã hội',
     subtitle: 'Tạo mới, chỉnh sửa và quản lý danh mục dịch vụ an sinh xã hội',

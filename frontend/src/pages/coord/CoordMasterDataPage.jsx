@@ -11,7 +11,6 @@ export default function CoordMasterDataPage() {
   const [categories, setCategories] = useState([]);
   const [units, setUnits] = useState([]);
   const [points, setPoints] = useState([]);
-  const [partners, setPartners] = useState([]);
 
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -21,18 +20,16 @@ export default function CoordMasterDataPage() {
   const [unitForm, setUnitForm] = useState({ unitName: '', symbol: '' });
   const [itemForm, setItemForm] = useState({ name: '', categoryId: '', unitId: '', description: '' });
   const [pointForm, setPointForm] = useState({ name: '', address: '', contactPerson: '', phone: '', status: 'ACTIVE' });
-  const [partnerForm, setPartnerForm] = useState({ partnerName: '', phone: '', website: '', status: 'ACTIVE' });
 
   const loadAll = async () => {
     try {
-      const [inv, mov, itm, cat, uni, pts, ptsShip] = await Promise.all([
+      const [inv, mov, itm, cat, uni, pts] = await Promise.all([
         catalogApi.inventorySummary(),
         masterDataApi.movements(),
         catalogApi.items(),
         catalogApi.categories(),
         catalogApi.units(),
         masterDataApi.collectionPoints(),
-        masterDataApi.partners(),
       ]);
       setInventory(inv);
       const sortedMov = [...(Array.isArray(mov) ? mov : [])].sort((a, b) => {
@@ -44,7 +41,6 @@ export default function CoordMasterDataPage() {
       setCategories(cat);
       setUnits(uni);
       setPoints(pts);
-      setPartners(ptsShip);
       setItemForm((prev) => ({
         ...prev,
         categoryId: prev.categoryId || (cat[0]?.id ? String(cat[0].id) : ''),
@@ -76,7 +72,7 @@ export default function CoordMasterDataPage() {
       <div className="page-header">
         <div>
           <h1>Kho vật tư &amp; Dữ liệu điều phối</h1>
-          <p>Quản lý tồn kho, biến động kho, danh mục vật tư, điểm tập kết và đối tác vận chuyển</p>
+          <p>Quản lý tồn kho, biến động kho, danh mục vật tư và điểm tập kết</p>
         </div>
       </div>
 

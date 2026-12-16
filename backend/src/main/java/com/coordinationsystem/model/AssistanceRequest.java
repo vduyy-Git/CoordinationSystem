@@ -23,7 +23,7 @@ public class AssistanceRequest {
     @Column(nullable = false, length = 200)
     private String title;
 
-    @Column(columnDefinition = "nvarchar(max)")
+    @Column(columnDefinition = "text")
     private String description;
 
     @Column(name = "delivery_address", nullable = false, length = 500)

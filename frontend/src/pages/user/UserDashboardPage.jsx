@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Bell, Gift, Plus, Send, Truck } from 'lucide-react';
-import { adminApi, donationApi, requestApi, serviceApi, shipmentApi } from '../../api/endpoints';
+import { adminApi, donationApi, requestApi, serviceApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
 import CountUpNumber from '../../components/CountUpNumber';
@@ -12,7 +12,6 @@ export default function UserDashboardPage() {
   const [data, setData] = useState({
     requests: [],
     donations: [],
-    shipments: [],
     notices: [],
     registrations: [],
   });
@@ -23,12 +22,11 @@ export default function UserDashboardPage() {
     Promise.all([
       requestApi.mine(),
       donationApi.mine(),
-      shipmentApi.mine(),
       adminApi.notificationsMine(),
       serviceApi.myRegistrations(),
     ])
-      .then(([requests, donations, shipments, notices, registrations]) => {
-        setData({ requests, donations, shipments, notices, registrations });
+      .then(([requests, donations, notices, registrations]) => {
+        setData({ requests, donations, notices, registrations });
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));

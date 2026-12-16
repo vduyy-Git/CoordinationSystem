@@ -4,7 +4,6 @@ import com.coordinationsystem.exception.BadRequestException;
 import com.coordinationsystem.repository.AssistanceRequestRepository;
 import com.coordinationsystem.repository.AllocationRepository;
 import com.coordinationsystem.repository.DonationRepository;
-import com.coordinationsystem.repository.ShipmentRepository;
 import com.coordinationsystem.repository.UserRepository;
 import com.coordinationsystem.service.InventoryService;
 import java.nio.charset.StandardCharsets;
@@ -21,14 +20,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReportExportController {
     private final AssistanceRequestRepository requests;
     private final DonationRepository donations;
-    private final ShipmentRepository shipments;
     private final AllocationRepository allocations;
     private final UserRepository users;
     private final InventoryService inventory;
     public ReportExportController(AssistanceRequestRepository requests, DonationRepository donations,
-                                  ShipmentRepository shipments, AllocationRepository allocations,
+                                  AllocationRepository allocations,
                                   UserRepository users, InventoryService inventory) {
-        this.requests = requests; this.donations = donations; this.shipments = shipments;
+        this.requests = requests; this.donations = donations;
         this.allocations = allocations; this.users = users; this.inventory = inventory;
     }
 
@@ -47,12 +45,6 @@ public class ReportExportController {
                 var result = new java.util.ArrayList<String>();
                 result.add("donationCode,donorEmail,type,status,pickupAddress,createdAt");
                 donations.findAll().forEach(d -> result.add(csv(d.getDonationCode(), d.getDonor().getEmail(), d.getDonationType(), d.getStatus(), d.getPickupAddress(), String.valueOf(d.getCreatedAt()))));
-                yield result;
-            }
-            case "shipments" -> {
-                var result = new java.util.ArrayList<String>();
-                result.add("shipmentCode,status,trackingCode,pickupAddress,deliveryAddress,createdAt");
-                shipments.findAll().forEach(s -> result.add(csv(s.getShipmentCode(), s.getStatus(), s.getTrackingCode(), s.getPickupAddress(), s.getDeliveryAddress(), String.valueOf(s.getCreatedAt()))));
                 yield result;
             }
             case "allocations" -> {
@@ -76,7 +68,6 @@ public class ReportExportController {
                 result.add(csv("requests", String.valueOf(requests.count())));
                 result.add(csv("donations", String.valueOf(donations.count())));
                 result.add(csv("allocations", String.valueOf(allocations.count())));
-                result.add(csv("shipments", String.valueOf(shipments.count())));
                 result.add(csv("beneficiaries", String.valueOf(users.findAll().stream()
                         .filter(u -> u.getCitizenId() != null || u.getBeneficiaryGroup() != null).count())));
                 result.add(csv("inventoryItems", String.valueOf(inventory.summary().size())));
@@ -89,7 +80,7 @@ public class ReportExportController {
                         String.valueOf(i.accepted()), String.valueOf(i.reserved()), String.valueOf(i.delivered()), String.valueOf(i.available()))));
                 yield result;
             }
-            default -> throw new BadRequestException("dataset phải là requests, donations, shipments hoặc inventory");
+            default -> throw new BadRequestException("dataset phải là requests, donations, allocations, beneficiaries, summary hoặc inventory");
         };
         byte[] bytes = ("\uFEFF" + String.join("\r\n", rows) + "\r\n").getBytes(StandardCharsets.UTF_8);
         return ResponseEntity.ok().contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))

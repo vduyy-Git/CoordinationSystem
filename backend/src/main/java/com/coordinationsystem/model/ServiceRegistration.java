@@ -21,7 +21,7 @@ public class ServiceRegistration {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @Column(name = "request_details", columnDefinition = "nvarchar(max)")
+    @Column(name = "request_details", columnDefinition = "text")
     private String requestDetails;
 
     @Column(nullable = false, length = 30)

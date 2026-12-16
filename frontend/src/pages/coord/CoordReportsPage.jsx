@@ -9,7 +9,6 @@ const DATASETS = [
   ['donations', 'Quyên góp vật tư'],
   ['allocations', 'Phân bổ nguồn lực'],
   ['inventory', 'Tồn kho vật tư'],
-  ['shipments', 'Vận chuyển giao nhận'],
   ['beneficiaries', 'Hộ thụ hưởng'],
   ['summary', 'Báo cáo tổng hợp'],
 ];
@@ -51,14 +50,13 @@ export default function CoordReportsPage() {
             <div className="stat-card blue reveal-text reveal-delay-1"><div className="stat-val"><CountUpNumber value={summary.requests} /></div><div className="stat-label">Tổng yêu cầu hỗ trợ</div></div>
             <div className="stat-card green reveal-text reveal-delay-2"><div className="stat-val"><CountUpNumber value={summary.donations} /></div><div className="stat-label">Tổng phiếu quyên góp</div></div>
             <div className="stat-card reveal-text reveal-delay-3"><div className="stat-val"><CountUpNumber value={summary.allocations} /></div><div className="stat-label">Tổng đợt phân bổ</div></div>
-            <div className="stat-card navy reveal-text reveal-delay-4"><div className="stat-val"><CountUpNumber value={summary.shipments} /></div><div className="stat-label">Tổng chuyến giao (<CountUpNumber value={summary.deliveryConfirmations} /> xác nhận)</div></div>
+            <div className="stat-card navy reveal-text reveal-delay-4"><div className="stat-val"><CountUpNumber value={summary.beneficiaries} /></div><div className="stat-label">Hộ thụ hưởng ghi nhận</div></div>
           </div>
 
-          <div className="grid-3">
+          <div className="grid-2">
             {[
               ['Yêu cầu theo trạng thái', summary.requestsByStatus],
               ['Quyên góp theo trạng thái', summary.donationsByStatus],
-              ['Chuyến giao theo trạng thái', summary.shipmentsByStatus],
             ].map(([title, map]) => (
               <div key={title} className="card">
                 <div className="card-header"><div className="card-title">{title}</div></div>

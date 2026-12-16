@@ -44,7 +44,7 @@ public class User {
     @Column(name = "beneficiary_group", length = 100)
     private String beneficiaryGroup;
 
-    @Column(name = "situation_description", columnDefinition = "nvarchar(max)")
+    @Column(name = "situation_description", columnDefinition = "text")
     private String situationDescription;
 
     @Column(length = 500)
