@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BarChart3, Pencil, Plus, Stethoscope, Trash2, Wrench, X } from 'lucide-react';
+import { Pencil, Stethoscope, Trash2, Wrench, X } from 'lucide-react';
 import { serviceApi } from '../../api/endpoints';
 import { StatusBadge } from '../../components/StatusBadge';
 import RowActionMenu from '../../components/RowActionMenu';
@@ -60,7 +60,7 @@ const EMPTY_FORM = {
   status: 'ACTIVE',
 };
 
-export default function CoordServiceRegistrationsPage() {
+export default function CoordServiceRegistrationsPage({ embedded = false }) {
   const [services, setServices] = useState([]);
   const [filterKind, setFilterKind] = useState('ALL');
   const [form, setForm] = useState(EMPTY_FORM);
@@ -190,29 +190,21 @@ export default function CoordServiceRegistrationsPage() {
     (opt) => opt.group === form.categoryKind
   );
 
-  const chartBars = [
-    { label: 'Tổng danh mục', value: services.length, color: '#0F766E' },
-    { label: 'Thiết bị hỗ trợ', value: equipmentCount, color: '#0369A1' },
-    { label: 'Dịch vụ xã hội', value: serviceCount, color: '#B45309' },
-    { label: 'Đang hoạt động', value: activeCount, color: '#15803D' },
-  ];
-  const maxBar = Math.max(1, ...chartBars.map((b) => b.value));
-
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1>Thêm dịch vụ &amp; Thiết bị hỗ trợ</h1>
-          <p>Điều phối viên tự thêm các dịch vụ xã hội hoặc thiết bị cần thiết theo nhu cầu thực tế của người dân</p>
-        </div>
+      <div className="page-header" style={embedded ? { justifyContent: 'flex-end', marginBottom: 14 } : undefined}>
+        {!embedded && (
+          <div>
+            <h1>Thêm dịch vụ &amp; Thiết bị hỗ trợ</h1>
+            <p>Điều phối viên tự thêm các dịch vụ xã hội hoặc thiết bị cần thiết theo nhu cầu thực tế của người dân</p>
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-primary" onClick={() => openCreateModal('EQUIPMENT')}>
-            <Wrench size={16} strokeWidth={2} />
-            <span>+ Thêm thiết bị</span>
+            + Thêm thiết bị
           </button>
           <button type="button" className="btn btn-gold" onClick={() => openCreateModal('SERVICE')}>
-            <Stethoscope size={16} strokeWidth={2} />
-            <span>+ Thêm dịch vụ</span>
+            + Thêm dịch vụ
           </button>
         </div>
       </div>
@@ -232,8 +224,7 @@ export default function CoordServiceRegistrationsPage() {
               className="btn btn-outline btn-sm"
               onClick={() => applyQuickSuggestion(item)}
             >
-              <Plus size={14} />
-              <span>{item.name}</span>
+              + {item.name}
             </button>
           ))}
         </div>
@@ -319,31 +310,6 @@ export default function CoordServiceRegistrationsPage() {
               )}
             </tbody>
           </table>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-header">
-          <div className="card-title">
-            <BarChart3 size={16} style={{ marginRight: 6, verticalAlign: 'text-bottom' }} />
-            Biểu đồ cột tổng hợp Dịch vụ &amp; Thiết bị
-          </div>
-        </div>
-        <div className="card-body">
-          <div className="vbar-grid">
-            {chartBars.map((bar) => {
-              const pct = bar.value <= 0 ? 4 : Math.max(12, Math.round((bar.value / maxBar) * 100));
-              return (
-                <div key={bar.label} className="vbar-col">
-                  <div className="vbar-value" style={{ color: bar.color }}>{bar.value}</div>
-                  <div className="vbar-track">
-                    <div className="vbar-fill" style={{ height: `${pct}%`, background: bar.color }} />
-                  </div>
-                  <div className="vbar-label">{bar.label}</div>
-                </div>
-              );
-            })}
-          </div>
         </div>
       </div>
 

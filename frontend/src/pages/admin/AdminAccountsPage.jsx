@@ -258,7 +258,7 @@ export default function AdminAccountsPage() {
                 <th>Vai trò</th>
                 <th>Trạng thái</th>
                 <th>Ngày tạo</th>
-                <th style={{ textAlign: 'center', width: 84 }}>Thao tác</th>
+                <th style={{ textAlign: 'center', width: 64 }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -276,10 +276,10 @@ export default function AdminAccountsPage() {
                   return (
                     <tr key={u.id}>
                       <td>
-                        <div className="account-identity">
+                        <div className="account-identity" style={{ maxWidth: 240 }}>
                           <div className={avatarClass}>{initials(u.fullName || u.email)}</div>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontWeight: 700, color: 'var(--text-dark)', lineHeight: 1.3 }}>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontWeight: 700, color: 'var(--text-dark)', lineHeight: 1.3, wordBreak: 'break-word' }}>
                               {u.fullName}
                               {isCurrentUser(u) && (
                                 <span style={{ marginLeft: 6, fontSize: '0.75rem', fontWeight: 600, color: 'var(--primary)' }}>
@@ -287,7 +287,10 @@ export default function AdminAccountsPage() {
                                 </span>
                               )}
                             </div>
-                            <div style={{ fontSize: '0.78rem', color: 'var(--text-light)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            <div
+                              title={u.email}
+                              style={{ fontSize: '0.78rem', color: 'var(--text-light)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                            >
                               {u.email}
                             </div>
                           </div>

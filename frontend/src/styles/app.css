@@ -1376,7 +1376,7 @@ textarea.form-control {
 
 .data-table th {
   text-align: left;
-  padding: 11px 12px;
+  padding: 11px 10px;
   background: rgba(227, 224, 215, 0.32);
   color: var(--text-light);
   font-size: 0.73rem;
@@ -1389,16 +1389,16 @@ textarea.form-control {
 
 .data-table th:first-child,
 .data-table td:first-child {
-  padding-left: 20px;
+  padding-left: 16px;
 }
 
 .data-table th:last-child,
 .data-table td:last-child {
-  padding-right: 20px;
+  padding-right: 16px;
 }
 
 .data-table td {
-  padding: 13px 12px;
+  padding: 12px 10px;
   border-bottom: 1px solid rgba(217, 213, 203, 0.55);
   vertical-align: middle;
   color: var(--text-dark);

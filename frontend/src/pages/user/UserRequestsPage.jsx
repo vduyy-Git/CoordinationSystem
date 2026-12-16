@@ -1,14 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Clock, Eye, PackageCheck, Stethoscope, Upload, Utensils, Wrench, XCircle } from 'lucide-react';
+import { Clock, Eye, Package, PackageCheck, Stethoscope, Upload, XCircle } from 'lucide-react';
 import { allocationApi, attachmentApi, catalogApi, fileApi, profileApi, requestApi, serviceApi } from '../../api/endpoints';
 import { PriorityBadge, StatusBadge } from '../../components/StatusBadge';
 import RowActionMenu from '../../components/RowActionMenu';
-import { formatDate, formatDateTime, formatQty } from '../../utils/format';
+import { clearFormDraft, formatDate, formatDateTime, formatQty, readFormDraft, saveFormDraft } from '../../utils/format';
 
-function isEquipmentItem(item) {
-  const cat = (item?.category?.name || '').toLowerCase();
-  return cat.includes('thiết bị') || cat.includes('cứu nạn');
+function normalizeText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
 }
 
 export default function UserRequestsPage() {
@@ -24,36 +29,66 @@ export default function UserRequestsPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  // Form state
-  const [supportKind, setSupportKind] = useState('FOOD'); // 'FOOD' | 'EQUIPMENT' | 'SERVICE'
-  const [selectedServiceId, setSelectedServiceId] = useState('');
-  const [serviceQuantity, setServiceQuantity] = useState('');
-  const [title, setTitle] = useState('');
-  const [priority, setPriority] = useState('NORMAL');
-  const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [description, setDescription] = useState('');
-  const [lines, setLines] = useState([{ itemId: '', requestedQuantity: '', note: '' }]);
-  const [evidenceUrl, setEvidenceUrl] = useState('');
-  const [evidenceType, setEvidenceType] = useState('IMAGE');
-  const [evidenceFileName, setEvidenceFileName] = useState('');
+  // Form state (auto-restored from sessionStorage draft)
+  const initialDraft = useMemo(() => readFormDraft('draft_user_requests') || {}, []);
+  const [supportKind, setSupportKind] = useState(
+    initialDraft.supportKind === 'SERVICE' ? 'SERVICE' : 'SUPPLY'
+  ); // 'SUPPLY' | 'SERVICE'
+  const [selectedServiceId, setSelectedServiceId] = useState(initialDraft.selectedServiceId || '');
+  const [serviceQuery, setServiceQuery] = useState(initialDraft.serviceQuery || '');
+  const [openServiceSuggest, setOpenServiceSuggest] = useState(false);
+  const [serviceQuantity, setServiceQuantity] = useState(initialDraft.serviceQuantity || '');
+  const [title, setTitle] = useState(initialDraft.title || '');
+  const [priority, setPriority] = useState(initialDraft.priority || 'NORMAL');
+  const [deliveryAddress, setDeliveryAddress] = useState(initialDraft.deliveryAddress || '');
+  const [description, setDescription] = useState(initialDraft.description || '');
+  const [lines, setLines] = useState(
+    Array.isArray(initialDraft.lines) && initialDraft.lines.length > 0
+      ? initialDraft.lines.map((l) => ({ itemName: '', ...l }))
+      : [{ itemId: '', itemName: '', requestedQuantity: '', note: '' }]
+  );
+  const [openSuggestIdx, setOpenSuggestIdx] = useState(null);
+  const [evidenceUrl, setEvidenceUrl] = useState(initialDraft.evidenceUrl || '');
+  const [evidenceType, setEvidenceType] = useState(initialDraft.evidenceType || 'IMAGE');
+  const [evidenceFileName, setEvidenceFileName] = useState(initialDraft.evidenceFileName || '');
   const [uploadingFile, setUploadingFile] = useState(false);
+
+  useEffect(() => {
+    saveFormDraft('draft_user_requests', {
+      supportKind,
+      selectedServiceId,
+      serviceQuery,
+      serviceQuantity,
+      title,
+      priority,
+      deliveryAddress,
+      description,
+      lines,
+      evidenceUrl,
+      evidenceType,
+      evidenceFileName,
+    });
+  }, [
+    supportKind,
+    selectedServiceId,
+    serviceQuery,
+    serviceQuantity,
+    title,
+    priority,
+    deliveryAddress,
+    description,
+    lines,
+    evidenceUrl,
+    evidenceType,
+    evidenceFileName,
+  ]);
 
   // Detail modal state
   const [detail, setDetail] = useState(null); // { request, items, attachments }
   const [newAttUrl, setNewAttUrl] = useState('');
   const [newAttType, setNewAttType] = useState('IMAGE');
 
-  const filteredItems = useMemo(() => {
-    if (supportKind === 'EQUIPMENT') {
-      const eq = itemsCatalog.filter(isEquipmentItem);
-      return eq.length > 0 ? eq : itemsCatalog;
-    }
-    if (supportKind === 'FOOD') {
-      const food = itemsCatalog.filter((item) => !isEquipmentItem(item));
-      return food.length > 0 ? food : itemsCatalog;
-    }
-    return itemsCatalog;
-  }, [itemsCatalog, supportKind]);
+  const filteredItems = itemsCatalog;
 
   const loadAll = async () => {
     setLoading(true);
@@ -103,6 +138,7 @@ export default function UserRequestsPage() {
     if (prefill?.id) {
       setSupportKind('SERVICE');
       setSelectedServiceId(String(prefill.id));
+      setServiceQuery(prefill.name || '');
       setServiceQuantity(1);
       setTitle(`Đăng ký sử dụng: ${prefill.name}`);
     }
@@ -110,21 +146,25 @@ export default function UserRequestsPage() {
 
   const handleSupportKindChange = (nextKind) => {
     setSupportKind(nextKind);
-    if (nextKind === 'EQUIPMENT' || nextKind === 'FOOD') {
-      setLines([{ itemId: '', requestedQuantity: '', note: '' }]);
+    setOpenSuggestIdx(null);
+    setOpenServiceSuggest(false);
+    if (nextKind === 'SUPPLY') {
+      setLines([{ itemId: '', itemName: '', requestedQuantity: '', note: '' }]);
     } else if (nextKind === 'SERVICE') {
       setSelectedServiceId('');
+      setServiceQuery('');
       setServiceQuantity('');
     }
   };
 
   const addLine = () => {
-    setLines([...lines, { itemId: '', requestedQuantity: '', note: '' }]);
+    setLines([...lines, { itemId: '', itemName: '', requestedQuantity: '', note: '' }]);
   };
 
   const removeLine = (index) => {
     if (lines.length <= 1) return;
     setLines(lines.filter((_, i) => i !== index));
+    if (openSuggestIdx === index) setOpenSuggestIdx(null);
   };
 
   const updateLine = (index, field, value) => {
@@ -139,6 +179,59 @@ export default function UserRequestsPage() {
       }
       return { ...l, [field]: value };
     }));
+  };
+
+  const handleSupplyInputChange = (idx, rawValue) => {
+    const exact = itemsCatalog.find((it) => normalizeText(it.name) === normalizeText(rawValue));
+    setLines((prev) =>
+      prev.map((l, i) => {
+        if (i !== idx) return l;
+        const nextId = exact ? String(exact.id) : '';
+        return {
+          ...l,
+          itemName: rawValue,
+          itemId: nextId,
+          requestedQuantity: nextId ? (l.requestedQuantity || 1) : l.requestedQuantity,
+        };
+      })
+    );
+    setOpenSuggestIdx(idx);
+  };
+
+  const selectSupplySuggestion = (idx, item) => {
+    const nextId = String(item.id);
+    setLines((prev) =>
+      prev.map((l, i) =>
+        i === idx
+          ? { ...l, itemId: nextId, itemName: item.name, requestedQuantity: l.requestedQuantity || 1 }
+          : l
+      )
+    );
+    setOpenSuggestIdx(null);
+  };
+
+  const getSupplySuggestions = (query) => {
+    const q = normalizeText(query);
+    if (!q) return itemsCatalog.slice(0, 8);
+    return itemsCatalog
+      .filter(
+        (item) =>
+          normalizeText(item.name).includes(q) ||
+          normalizeText(item.category?.name).includes(q)
+      )
+      .slice(0, 8);
+  };
+
+  const getServiceSuggestions = (query) => {
+    const q = normalizeText(query);
+    if (!q) return servicesCatalog.slice(0, 8);
+    return servicesCatalog
+      .filter(
+        (svc) =>
+          normalizeText(svc.name).includes(q) ||
+          normalizeText(svc.serviceArea).includes(q)
+      )
+      .slice(0, 8);
   };
 
   const handleSubmit = async (e) => {
@@ -172,6 +265,7 @@ export default function UserRequestsPage() {
           quantity: reqSvcQty,
           requestDetails: detailsParts.join(' | '),
         });
+        clearFormDraft('draft_user_requests');
         setTitle('');
         setDescription('');
         setSelectedServiceId('');
@@ -203,8 +297,7 @@ export default function UserRequestsPage() {
           throw new Error('Kho hiện tại không đủ số lượng bạn nhập.');
         }
       }
-      const kindPrefix = supportKind === 'EQUIPMENT' ? '[Thiết bị]' : '[Lương thực]';
-      const normalizedTitle = title.trim().startsWith('[') ? title.trim() : `${kindPrefix} ${title.trim()}`;
+      const normalizedTitle = title.trim().startsWith('[') ? title.trim() : `[Vật tư] ${title.trim()}`;
       const created = await requestApi.create({
         title: normalizedTitle,
         priority,
@@ -220,6 +313,7 @@ export default function UserRequestsPage() {
           fileType: evidenceType,
         });
       }
+      clearFormDraft('draft_user_requests');
       setTitle('');
       setDescription('');
       setEvidenceUrl('');
@@ -328,7 +422,7 @@ export default function UserRequestsPage() {
       {error && <div className="alert alert-error">{error}</div>}
       {message && <div className="alert alert-success">{message}</div>}
 
-      <div className="card">
+      <div className="card" style={{ overflow: 'visible' }}>
         <div className="card-header">
           <div className="card-title">+ Tạo yêu cầu hỗ trợ mới</div>
         </div>
@@ -339,19 +433,11 @@ export default function UserRequestsPage() {
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  className={`btn ${supportKind === 'FOOD' ? 'btn-primary' : 'btn-outline'}`}
-                  onClick={() => handleSupportKindChange('FOOD')}
+                  className={`btn ${supportKind === 'SUPPLY' ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => handleSupportKindChange('SUPPLY')}
                 >
-                  <Utensils size={16} />
-                  <span>Lương thực &amp; Nhu yếu phẩm</span>
-                </button>
-                <button
-                  type="button"
-                  className={`btn ${supportKind === 'EQUIPMENT' ? 'btn-primary' : 'btn-outline'}`}
-                  onClick={() => handleSupportKindChange('EQUIPMENT')}
-                >
-                  <Wrench size={16} />
-                  <span>Thiết bị cứu trợ / sinh hoạt</span>
+                  <Package size={16} />
+                  <span>Vật tư</span>
                 </button>
                 <button
                   type="button"
@@ -359,7 +445,7 @@ export default function UserRequestsPage() {
                   onClick={() => handleSupportKindChange('SERVICE')}
                 >
                   <Stethoscope size={16} />
-                  <span>Dịch vụ xã hội</span>
+                  <span>Dịch vụ xã hội &amp; thiết bị</span>
                 </button>
               </div>
             </div>
@@ -371,7 +457,7 @@ export default function UserRequestsPage() {
                   className="form-control"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Ví dụ: Hỗ trợ lương thực & nước sạch sau bão"
+                  placeholder="Ví dụ: Hỗ trợ gạo, nước sạch hoặc nhu yếu phẩm sau bão"
                   required
                 />
               </div>
@@ -411,23 +497,59 @@ export default function UserRequestsPage() {
               <div className="form-grid" style={{ marginBottom: 14, alignItems: 'start' }}>
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label">Chọn dịch vụ xã hội / thiết bị *</label>
-                  <select
-                    className="form-control"
-                    value={selectedServiceId}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setSelectedServiceId(val);
-                      setServiceQuantity(val ? (serviceQuantity || 1) : '');
-                    }}
-                    required
-                  >
-                    <option value="">-- Chọn dịch vụ / thiết bị --</option>
-                    {servicesCatalog.map((svc) => (
-                      <option key={svc.id} value={svc.id}>
-                        {svc.name} — Còn {svc.availableQuantity ?? 0} {svc.serviceArea ? `(${svc.serviceArea})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="combobox-wrap">
+                    <input
+                      className="form-control"
+                      value={
+                        serviceQuery ||
+                        servicesCatalog.find((s) => String(s.id) === String(selectedServiceId))?.name ||
+                        ''
+                      }
+                      onFocus={() => setOpenServiceSuggest(true)}
+                      onBlur={() => setTimeout(() => setOpenServiceSuggest(false), 160)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setServiceQuery(val);
+                        const exact = servicesCatalog.find((s) => normalizeText(s.name) === normalizeText(val));
+                        setSelectedServiceId(exact ? String(exact.id) : '');
+                        if (exact && !serviceQuantity) setServiceQuantity(1);
+                        setOpenServiceSuggest(true);
+                      }}
+                      placeholder="Nhập hoặc chọn dịch vụ xã hội / thiết bị..."
+                      autoComplete="off"
+                      required
+                    />
+                    {openServiceSuggest && (
+                      <div className="combobox-dropdown">
+                        {getServiceSuggestions(serviceQuery).length > 0 ? (
+                          <>
+                            <div className="combobox-section-label">Gợi ý dịch vụ xã hội &amp; thiết bị</div>
+                            {getServiceSuggestions(serviceQuery).map((svc) => (
+                              <button
+                                key={svc.id}
+                                type="button"
+                                className={`combobox-option ${String(selectedServiceId) === String(svc.id) ? 'selected' : ''}`}
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setSelectedServiceId(String(svc.id));
+                                  setServiceQuery(svc.name);
+                                  if (!serviceQuantity) setServiceQuantity(1);
+                                  setOpenServiceSuggest(false);
+                                }}
+                              >
+                                <span>{svc.name}</span>
+                                <span className="combobox-option-meta">
+                                  Còn {svc.availableQuantity ?? 0}
+                                </span>
+                              </button>
+                            ))}
+                          </>
+                        ) : (
+                          <div className="combobox-empty">Không tìm thấy dịch vụ hoặc thiết bị phù hợp.</div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   {servicesCatalog.length === 0 && (
                     <div style={{ fontSize: '0.82rem', color: 'var(--text-light)', marginTop: 6 }}>
                       Hiện chưa có dịch vụ hoặc thiết bị nào đang mở trong danh mục.
@@ -452,7 +574,7 @@ export default function UserRequestsPage() {
               <div style={{ marginBottom: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <label className="form-label" style={{ margin: 0 }}>
-                    {supportKind === 'EQUIPMENT' ? 'Danh sách thiết bị cần hỗ trợ *' : 'Danh sách lương thực / nhu yếu phẩm cần hỗ trợ *'}
+                    Danh sách vật tư cần hỗ trợ *
                   </label>
                   <button type="button" className="btn btn-outline btn-sm" onClick={addLine}>+ Thêm dòng</button>
                 </div>
@@ -462,25 +584,54 @@ export default function UserRequestsPage() {
                     .filter((l) => String(l.itemId) === String(line.itemId))
                     .reduce((sum, l) => sum + Number(l.requestedQuantity || 0), 0);
                   const overStock = Boolean(line.itemId) && (Number(line.requestedQuantity || 0) > available || totalForItem > available);
+                  const displayName =
+                    line.itemName ||
+                    itemsCatalog.find((it) => String(it.id) === String(line.itemId))?.name ||
+                    '';
+                  const suggestions = getSupplySuggestions(displayName);
                   return (
                     <div key={idx} className="form-grid" style={{ gap: 10, marginBottom: 10, alignItems: 'start' }}>
-                      <div>
-                        <select
+                      <div className="combobox-wrap">
+                        <input
                           className="form-control"
-                          value={line.itemId}
-                          onChange={(e) => updateLine(idx, 'itemId', e.target.value)}
+                          value={displayName}
+                          onFocus={() => setOpenSuggestIdx(idx)}
+                          onBlur={() => setTimeout(() => setOpenSuggestIdx((cur) => (cur === idx ? null : cur)), 160)}
+                          onChange={(e) => handleSupplyInputChange(idx, e.target.value)}
+                          placeholder="Nhập hoặc chọn vật tư (VD: Gạo, Mì gói, Nước sạch...)"
+                          autoComplete="off"
                           required
-                        >
-                          <option value="">-- Chọn {supportKind === 'EQUIPMENT' ? 'thiết bị' : 'lương thực / vật tư'} --</option>
-                          {filteredItems.map((item) => {
-                            const avail = stockMap.get(String(item.id)) ?? 0;
-                            return (
-                              <option key={item.id} value={item.id}>
-                                {item.name} — Còn {formatQty(avail)} {item.unit?.symbol || 'đv'}
-                              </option>
-                            );
-                          })}
-                        </select>
+                        />
+                        {openSuggestIdx === idx && (
+                          <div className="combobox-dropdown">
+                            {suggestions.length > 0 ? (
+                              <>
+                                <div className="combobox-section-label">Gợi ý vật tư trong kho</div>
+                                {suggestions.map((item) => {
+                                  const avail = stockMap.get(String(item.id)) ?? 0;
+                                  return (
+                                    <button
+                                      key={item.id}
+                                      type="button"
+                                      className={`combobox-option ${String(line.itemId) === String(item.id) ? 'selected' : ''}`}
+                                      onMouseDown={(e) => {
+                                        e.preventDefault();
+                                        selectSupplySuggestion(idx, item);
+                                      }}
+                                    >
+                                      <span>{item.name}</span>
+                                      <span className="combobox-option-meta">
+                                        Còn {formatQty(avail)} {item.unit?.symbol || 'đv'}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </>
+                            ) : (
+                              <div className="combobox-empty">Không tìm thấy vật tư phù hợp trong kho.</div>
+                            )}
+                          </div>
+                        )}
                       </div>
                       <div>
                         <input
@@ -568,7 +719,7 @@ export default function UserRequestsPage() {
       </div>
 
       {readyPickupRequests.length > 0 && (
-        <div className="card">
+        <div className="card" style={{ overflow: 'visible' }}>
           <div className="card-header">
             <div className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
               <PackageCheck size={18} strokeWidth={1.85} style={{ color: 'var(--primary)' }} />
@@ -604,7 +755,7 @@ export default function UserRequestsPage() {
         </div>
       )}
 
-      <div className="card">
+      <div className="card" style={{ overflow: 'visible' }}>
         <div className="card-header">
           <div className="card-title">Lịch sử yêu cầu đã gửi ({requests.length})</div>
         </div>

@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, Upload, XCircle } from 'lucide-react';
-import { catalogApi, donationApi, fileApi, profileApi } from '../../api/endpoints';
+import { Eye, Package, Stethoscope, Upload, XCircle } from 'lucide-react';
+import { catalogApi, donationApi, fileApi, profileApi, serviceApi } from '../../api/endpoints';
 import { StatusBadge } from '../../components/StatusBadge';
 import RowActionMenu from '../../components/RowActionMenu';
-import { DONATION_TYPE_LABELS, formatDate, formatQty } from '../../utils/format';
+import { clearFormDraft, DONATION_TYPE_LABELS, formatDate, formatQty, readFormDraft, saveFormDraft } from '../../utils/format';
 
 function normalizeText(value) {
   return String(value || '')
@@ -18,22 +18,41 @@ function normalizeText(value) {
 export default function UserDonationsPage() {
   const [donations, setDonations] = useState([]);
   const [itemsCatalog, setItemsCatalog] = useState([]);
+  const [servicesCatalog, setServicesCatalog] = useState([]);
   const [unitsCatalog, setUnitsCatalog] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  const [pickupAddress, setPickupAddress] = useState('');
-  const [donationType, setDonationType] = useState('DONATED');
-  const [note, setNote] = useState('');
-  const [lines, setLines] = useState([
-    { itemId: '', itemName: '', unitId: '', unitLabel: 'thùng', offeredQuantity: 10, itemCondition: 'NEW' },
-  ]);
+  const initialDraft = React.useMemo(() => readFormDraft('draft_user_donations') || {}, []);
+  const [donationKind, setDonationKind] = useState(
+    initialDraft.donationKind === 'SERVICE' ? 'SERVICE' : 'SUPPLY'
+  ); // 'SUPPLY' | 'SERVICE'
+  const [pickupAddress, setPickupAddress] = useState(initialDraft.pickupAddress || '');
+  const [donationType, setDonationType] = useState(initialDraft.donationType || 'DONATED');
+  const [note, setNote] = useState(initialDraft.note || '');
+  const [lines, setLines] = useState(
+    Array.isArray(initialDraft.lines) && initialDraft.lines.length > 0
+      ? initialDraft.lines
+      : [{ itemId: '', itemName: '', unitId: '', unitLabel: 'thùng', offeredQuantity: 10, itemCondition: 'NEW' }]
+  );
   const [openSuggestIdx, setOpenSuggestIdx] = useState(null);
-  const [imageUrl, setImageUrl] = useState('');
-  const [imageFileName, setImageFileName] = useState('');
+  const [imageUrl, setImageUrl] = useState(initialDraft.imageUrl || '');
+  const [imageFileName, setImageFileName] = useState(initialDraft.imageFileName || '');
   const [uploadingFile, setUploadingFile] = useState(false);
+
+  useEffect(() => {
+    saveFormDraft('draft_user_donations', {
+      donationKind,
+      pickupAddress,
+      donationType,
+      note,
+      lines,
+      imageUrl,
+      imageFileName,
+    });
+  }, [donationKind, pickupAddress, donationType, note, lines, imageUrl, imageFileName]);
 
   const [detail, setDetail] = useState(null);
   const [newImgUrl, setNewImgUrl] = useState('');
@@ -41,14 +60,16 @@ export default function UserDonationsPage() {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [donRows, catRows, unitRows, prof] = await Promise.all([
+      const [donRows, catRows, svcRows, unitRows, prof] = await Promise.all([
         donationApi.mine(),
         catalogApi.items(),
+        serviceApi.publicCatalog().catch(() => []),
         catalogApi.units().catch(() => []),
         profileApi.get().catch(() => null),
       ]);
       setDonations(donRows);
       setItemsCatalog(catRows);
+      setServicesCatalog(Array.isArray(svcRows) ? svcRows : []);
       setUnitsCatalog(Array.isArray(unitRows) ? unitRows : []);
       if (!pickupAddress && prof?.address) {
         setPickupAddress([prof.address, prof.ward].filter(Boolean).join(', '));
@@ -82,10 +103,32 @@ export default function UserDonationsPage() {
     return base;
   }, [unitsCatalog]);
 
+  const handleDonationKindChange = (nextKind) => {
+    setDonationKind(nextKind);
+    setOpenSuggestIdx(null);
+    setLines([
+      {
+        itemId: '',
+        itemName: '',
+        unitId: defaultUnitId,
+        unitLabel: nextKind === 'SERVICE' ? 'bộ' : (unitOptions[0]?.symbol || 'thùng'),
+        offeredQuantity: nextKind === 'SERVICE' ? 1 : 10,
+        itemCondition: 'NEW',
+      },
+    ]);
+  };
+
   const addLine = () => {
     setLines([
       ...lines,
-      { itemId: '', itemName: '', unitId: defaultUnitId, unitLabel: unitOptions[0]?.symbol || 'thùng', offeredQuantity: 5, itemCondition: 'NEW' },
+      {
+        itemId: '',
+        itemName: '',
+        unitId: defaultUnitId,
+        unitLabel: donationKind === 'SERVICE' ? 'bộ' : (unitOptions[0]?.symbol || 'thùng'),
+        offeredQuantity: donationKind === 'SERVICE' ? 1 : 5,
+        itemCondition: 'NEW',
+      },
     ]);
   };
 
@@ -100,6 +143,14 @@ export default function UserDonationsPage() {
   };
 
   const handleItemInputChange = (idx, rawValue) => {
+    if (donationKind === 'SERVICE') {
+      updateLine(idx, {
+        itemName: rawValue,
+        itemId: '',
+      });
+      setOpenSuggestIdx(idx);
+      return;
+    }
     const exact = itemsCatalog.find(
       (item) => normalizeText(item.name) === normalizeText(rawValue)
     );
@@ -113,6 +164,16 @@ export default function UserDonationsPage() {
   };
 
   const selectSuggestion = (idx, item) => {
+    if (donationKind === 'SERVICE') {
+      updateLine(idx, {
+        itemId: '',
+        itemName: item.name,
+        unitId: defaultUnitId,
+        unitLabel: 'bộ',
+      });
+      setOpenSuggestIdx(null);
+      return;
+    }
     updateLine(idx, {
       itemId: String(item.id),
       itemName: item.name,
@@ -124,6 +185,16 @@ export default function UserDonationsPage() {
 
   const getSuggestions = (query) => {
     const q = normalizeText(query);
+    if (donationKind === 'SERVICE') {
+      if (!q) return servicesCatalog.slice(0, 8);
+      return servicesCatalog
+        .filter(
+          (svc) =>
+            normalizeText(svc.name).includes(q) ||
+            normalizeText(svc.description).includes(q)
+        )
+        .slice(0, 8);
+    }
     if (!q) return itemsCatalog.slice(0, 8);
     return itemsCatalog
       .filter(
@@ -148,7 +219,7 @@ export default function UserDonationsPage() {
               ? itemsCatalog.find((it) => String(it.id) === String(l.itemId))
               : itemsCatalog.find((it) => normalizeText(it.name) === normalizeText(l.itemName));
 
-          if (matched) {
+          if (donationKind === 'SUPPLY' && matched) {
             return {
               itemId: Number(matched.id),
               unitId: l.unitId ? Number(l.unitId) : null,
@@ -168,18 +239,29 @@ export default function UserDonationsPage() {
         });
 
       if (validLines.length === 0) {
-        throw new Error('Vui lòng chọn hoặc nhập ít nhất 1 vật tư trao tặng.');
+        throw new Error(
+          donationKind === 'SERVICE'
+            ? 'Vui lòng chọn hoặc nhập ít nhất 1 dịch vụ xã hội / thiết bị trao tặng.'
+            : 'Vui lòng chọn hoặc nhập ít nhất 1 vật tư trao tặng.'
+        );
       }
+
+      const rawNote = note.trim();
+      const finalNote =
+        donationKind === 'SERVICE'
+          ? (rawNote.startsWith('[Dịch vụ') ? rawNote : `[Dịch vụ xã hội & thiết bị]${rawNote ? ` ${rawNote}` : ''}`)
+          : (rawNote || null);
 
       const created = await donationApi.create({
         pickupAddress: pickupAddress.trim(),
         donationType,
-        note: note.trim() || null,
+        note: finalNote,
         items: validLines,
       });
       if (imageUrl.trim()) {
         await donationApi.addImage(created.id, imageUrl.trim(), imageFileName || 'donation-photo');
       }
+      clearFormDraft('draft_user_donations');
       setNote('');
       setImageUrl('');
       setImageFileName('');
@@ -282,6 +364,28 @@ export default function UserDonationsPage() {
         </div>
         <div className="card-body">
           <form onSubmit={handleSubmit}>
+            <div className="form-group" style={{ marginBottom: 16 }}>
+              <label className="form-label">Chọn nhóm trao tặng *</label>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`btn ${donationKind === 'SUPPLY' ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => handleDonationKindChange('SUPPLY')}
+                >
+                  <Package size={16} />
+                  <span>Vật tư</span>
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${donationKind === 'SERVICE' ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => handleDonationKindChange('SERVICE')}
+                >
+                  <Stethoscope size={16} />
+                  <span>Dịch vụ xã hội &amp; thiết bị</span>
+                </button>
+              </div>
+            </div>
+
             <div className="form-grid">
               <div className="form-group">
                 <label className="form-label">Hình thức trao tặng *</label>
@@ -348,19 +452,30 @@ export default function UserDonationsPage() {
             <div style={{ marginBottom: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <div>
-                  <label className="form-label" style={{ margin: 0 }}>Danh sách vật tư trao tặng *</label>
+                  <label className="form-label" style={{ margin: 0 }}>
+                    {donationKind === 'SERVICE'
+                      ? 'Danh sách dịch vụ xã hội & thiết bị trao tặng *'
+                      : 'Danh sách vật tư trao tặng *'}
+                  </label>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-light)' }}>
-                    Chọn từ danh sách gợi ý hoặc gõ trực tiếp tên vật tư mới bạn muốn trao tặng
+                    {donationKind === 'SERVICE'
+                      ? 'Chọn từ danh sách dịch vụ/thiết bị hoặc gõ trực tiếp tên mới bạn muốn đóng góp'
+                      : 'Chọn từ danh sách gợi ý hoặc gõ trực tiếp tên vật tư mới bạn muốn trao tặng'}
                   </div>
                 </div>
-                <button type="button" className="btn btn-outline btn-sm" onClick={addLine}>+ Thêm dòng vật tư</button>
+                <button type="button" className="btn btn-outline btn-sm" onClick={addLine}>
+                  {donationKind === 'SERVICE' ? '+ Thêm dòng dịch vụ / thiết bị' : '+ Thêm dòng vật tư'}
+                </button>
               </div>
 
               {lines.map((line, idx) => {
                 const suggestions = getSuggestions(line.itemName);
-                const selectedCatalogItem = line.itemId
-                  ? itemsCatalog.find((it) => String(it.id) === String(line.itemId))
-                  : null;
+                const selectedCatalogItem =
+                  donationKind === 'SERVICE'
+                    ? servicesCatalog.find((sv) => normalizeText(sv.name) === normalizeText(line.itemName))
+                    : line.itemId
+                      ? itemsCatalog.find((it) => String(it.id) === String(line.itemId))
+                      : null;
                 const isCustomNew = Boolean(line.itemName.trim() && !selectedCatalogItem);
 
                 return (
@@ -372,7 +487,11 @@ export default function UserDonationsPage() {
                         onFocus={() => setOpenSuggestIdx(idx)}
                         onBlur={() => setTimeout(() => setOpenSuggestIdx((cur) => (cur === idx ? null : cur)), 160)}
                         onChange={(e) => handleItemInputChange(idx, e.target.value)}
-                        placeholder="Nhập hoặc chọn vật tư (VD: Gạo, Mì gói, Chăn mền...)"
+                        placeholder={
+                          donationKind === 'SERVICE'
+                            ? 'Nhập hoặc chọn dịch vụ / thiết bị (VD: Máy phát điện, Xe lăn...)'
+                            : 'Nhập hoặc chọn vật tư (VD: Gạo, Mì gói, Chăn mền...)'
+                        }
                         autoComplete="off"
                         required
                       />
@@ -380,12 +499,20 @@ export default function UserDonationsPage() {
                         <div className="combobox-dropdown">
                           {suggestions.length > 0 && (
                             <>
-                              <div className="combobox-section-label">Gợi ý vật tư trong kho</div>
+                              <div className="combobox-section-label">
+                                {donationKind === 'SERVICE'
+                                  ? 'Gợi ý dịch vụ xã hội & thiết bị'
+                                  : 'Gợi ý vật tư trong kho'}
+                              </div>
                               {suggestions.map((item) => (
                                 <button
                                   key={item.id}
                                   type="button"
-                                  className={`combobox-option ${String(line.itemId) === String(item.id) ? 'selected' : ''}`}
+                                  className={`combobox-option ${
+                                    donationKind === 'SERVICE'
+                                      ? (normalizeText(line.itemName) === normalizeText(item.name) ? 'selected' : '')
+                                      : (String(line.itemId) === String(item.id) ? 'selected' : '')
+                                  }`}
                                   onMouseDown={(e) => {
                                     e.preventDefault();
                                     selectSuggestion(idx, item);
@@ -393,7 +520,9 @@ export default function UserDonationsPage() {
                                 >
                                   <span>{item.name}</span>
                                   <span className="combobox-option-meta">
-                                    {item.unit?.symbol || 'đv'}
+                                    {donationKind === 'SERVICE'
+                                      ? (item.serviceType === 'EQUIPMENT' || item.serviceType === 'MOBILITY' || item.serviceType === 'TEMPORARY_SHELTER' ? 'Thiết bị' : 'Dịch vụ')
+                                      : (item.unit?.symbol || 'đv')}
                                   </span>
                                 </button>
                               ))}
@@ -408,11 +537,17 @@ export default function UserDonationsPage() {
                                 setOpenSuggestIdx(null);
                               }}
                             >
-                              <span>+ Dùng vật tư mới: <strong>“{line.itemName.trim()}”</strong></span>
+                              <span>
+                                + Dùng {donationKind === 'SERVICE' ? 'dịch vụ / thiết bị' : 'vật tư'} mới: <strong>“{line.itemName.trim()}”</strong>
+                              </span>
                             </button>
                           )}
                           {suggestions.length === 0 && !isCustomNew && (
-                            <div className="combobox-empty">Gõ tên vật tư bạn muốn trao tặng...</div>
+                            <div className="combobox-empty">
+                              {donationKind === 'SERVICE'
+                                ? 'Gõ tên dịch vụ hoặc thiết bị bạn muốn đóng góp...'
+                                : 'Gõ tên vật tư bạn muốn trao tặng...'}
+                            </div>
                           )}
                         </div>
                       )}

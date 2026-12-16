@@ -72,3 +72,28 @@ export function initials(name) {
   const words = String(name || '?').trim().split(/\s+/).filter(Boolean);
   return (words.slice(-2).map((w) => w[0]).join('') || '?').toUpperCase();
 }
+
+export function readFormDraft(key) {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveFormDraft(key, value) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearFormDraft(key) {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    // ignore storage errors
+  }
+}

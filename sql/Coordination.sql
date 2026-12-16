@@ -312,7 +312,7 @@ CREATE TABLE service_registrations (
         FOREIGN KEY (user_id) REFERENCES users(id),
 
     CONSTRAINT CK_service_registrations_status
-        CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'COMPLETED'))
+        CHECK (status IN ('PENDING', 'APPROVED', 'PARTIALLY_APPROVED', 'REJECTED', 'COMPLETED'))
 );
 
 CREATE INDEX IF NOT EXISTS IX_service_registrations_user_created

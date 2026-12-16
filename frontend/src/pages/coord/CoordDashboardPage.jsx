@@ -74,7 +74,6 @@ export default function CoordDashboardPage() {
         <div className="reveal-text reveal-delay-4" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Link to="/coord/requests" className="btn btn-accent btn-sm">Duyệt yêu cầu (<CountUpNumber value={pendingReqs} />)</Link>
           <Link to="/coord/donations" className="btn btn-on-dark btn-sm">Duyệt quyên góp (<CountUpNumber value={pendingDons} />)</Link>
-          <Link to="/coord/reports" className="btn btn-on-dark btn-sm">Xuất báo cáo</Link>
         </div>
       </div>
 

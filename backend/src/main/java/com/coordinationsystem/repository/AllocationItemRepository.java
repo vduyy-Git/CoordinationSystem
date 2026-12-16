@@ -1,6 +1,7 @@
 package com.coordinationsystem.repository;
 
 import com.coordinationsystem.model.AllocationItem;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -10,6 +11,11 @@ import java.math.BigDecimal;
 import java.util.List;
 
 public interface AllocationItemRepository extends JpaRepository<AllocationItem, Long> {
+    @Override
+    @EntityGraph(attributePaths = {"allocation", "requestItem", "donationItem"})
+    List<AllocationItem> findAll();
+
+    @EntityGraph(attributePaths = {"allocation", "requestItem", "donationItem"})
     List<AllocationItem> findByAllocation_Id(Long allocationId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

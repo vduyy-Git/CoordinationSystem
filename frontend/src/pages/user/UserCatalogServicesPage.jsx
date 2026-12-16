@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, Package, Stethoscope } from 'lucide-react';
+import { Package, Stethoscope } from 'lucide-react';
 import { catalogApi, serviceApi } from '../../api/endpoints';
 import { StatusBadge } from '../../components/StatusBadge';
-import { formatDate, formatQty } from '../../utils/format';
+import { formatQty } from '../../utils/format';
 
 const LOW_STOCK_THRESHOLD = 10;
 
@@ -24,7 +24,6 @@ export default function UserCatalogServicesPage() {
   const [items, setItems] = useState([]);
   const [inventory, setInventory] = useState([]);
   const [services, setServices] = useState([]);
-  const [registrations, setRegistrations] = useState([]);
   const [search, setSearch] = useState('');
   const [selectedService, setSelectedService] = useState(null);
   const [requestDetails, setRequestDetails] = useState('');
@@ -33,16 +32,14 @@ export default function UserCatalogServicesPage() {
 
   const loadAll = async () => {
     try {
-      const [itemRows, invRows, svcRows, regRows] = await Promise.all([
+      const [itemRows, invRows, svcRows] = await Promise.all([
         catalogApi.items(),
         catalogApi.inventorySummary(),
         serviceApi.publicCatalog(),
-        serviceApi.myRegistrations(),
       ]);
       setItems(itemRows);
       setInventory(invRows);
       setServices(svcRows);
-      setRegistrations(regRows);
     } catch (err) {
       setError(err.message);
     }
@@ -97,10 +94,6 @@ export default function UserCatalogServicesPage() {
         <button type="button" className={`tab-btn ${tab === 'services' ? 'active' : ''}`} onClick={() => setTab('services')} style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
           <Stethoscope size={16} strokeWidth={1.75} />
           <span>Danh sách thiết bị và dịch vụ ({services.length})</span>
-        </button>
-        <button type="button" className={`tab-btn ${tab === 'my-regs' ? 'active' : ''}`} onClick={() => setTab('my-regs')} style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-          <FileText size={16} strokeWidth={1.75} />
-          <span>Đăng ký của tôi ({registrations.length})</span>
         </button>
       </div>
 
@@ -184,40 +177,6 @@ export default function UserCatalogServicesPage() {
               </div>
             );
           })}
-        </div>
-      )}
-
-      {tab === 'my-regs' && (
-        <div className="card">
-          <div className="card-header">
-            <div className="card-title">Lịch sử đăng ký dịch vụ xã hội</div>
-          </div>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Dịch vụ</th>
-                  <th>Nội dung yêu cầu</th>
-                  <th>Trạng thái</th>
-                  <th>Ngày đăng ký</th>
-                </tr>
-              </thead>
-              <tbody>
-                {registrations.length === 0 ? (
-                  <tr><td colSpan={4}>Bạn chưa đăng ký dịch vụ xã hội nào.</td></tr>
-                ) : (
-                  registrations.map((r) => (
-                    <tr key={r.id}>
-                      <td><strong>{r.service?.name || '—'}</strong></td>
-                      <td>{r.requestDetails || '—'}</td>
-                      <td><StatusBadge status={r.status} /></td>
-                      <td>{formatDate(r.createdAt)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
         </div>
       )}
 

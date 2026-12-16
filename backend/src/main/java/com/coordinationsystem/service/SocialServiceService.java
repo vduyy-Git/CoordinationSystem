@@ -56,8 +56,6 @@ public class SocialServiceService {
         if (qty > available) {
             throw new com.coordinationsystem.exception.BadRequestException("Số lượng còn lại không đủ (" + available + ")");
         }
-        service.setAvailableQuantity(available - qty);
-        services.save(service);
         var user = users.findByEmailIgnoreCase(email).orElseThrow(() -> new NotFoundException("Không tìm thấy tài khoản"));
         ServiceRegistration registration = new ServiceRegistration();
         registration.setService(service); registration.setUser(user);
@@ -74,16 +72,77 @@ public class SocialServiceService {
     @Transactional(readOnly = true)
     public List<ServiceRegistration> allRegistrations() { return registrations.findAll(); }
     public ServiceRegistration decide(Long id, String status) {
-        return decide(id, status, null);
+        return decide(id, status, null, null);
     }
     public ServiceRegistration decide(Long id, String status, String reason) {
+        return decide(id, status, reason, null);
+    }
+    public ServiceRegistration decide(Long id, String status, String reason, Integer approvedQuantity) {
+        return decide(id, status, reason, approvedQuantity, null);
+    }
+    public ServiceRegistration decide(Long id, String status, String reason, Integer approvedQuantity, String actorEmail) {
         ServiceRegistration registration = registrations.findById(id).orElseThrow(() -> new NotFoundException("Không tìm thấy đăng ký"));
+        String prevStatus = registration.getStatus();
         registration.setStatus(status);
-        if ("REJECTED".equals(status) && reason != null && !reason.isBlank()) {
+        String base = registration.getRequestDetails() == null ? "" : registration.getRequestDetails().trim();
+        if ("PARTIALLY_APPROVED".equals(status)) {
+            int requestedQty = extractRequestedQuantity(base);
+            if (approvedQuantity != null && (approvedQuantity <= 0 || (requestedQty > 0 && approvedQuantity > requestedQty))) {
+                throw new com.coordinationsystem.exception.BadRequestException("Số lượng duyệt một phần không hợp lệ");
+            }
+            String partLabel = approvedQuantity != null && requestedQty > 0
+                    ? "[Duyệt một phần: " + approvedQuantity + "/" + requestedQty + "]"
+                    : (approvedQuantity != null ? "[Duyệt một phần: " + approvedQuantity + "]" : "[Duyệt một phần]");
+            String notePart = (reason != null && !reason.isBlank()) ? " · " + reason.trim() : "";
+            registration.setRequestDetails(base.isEmpty() ? partLabel + notePart : base + " | " + partLabel + notePart);
+        } else if ("REJECTED".equals(status) && reason != null && !reason.isBlank()) {
             String cleanReason = reason.trim();
-            String base = registration.getRequestDetails() == null ? "" : registration.getRequestDetails().trim();
             registration.setRequestDetails(base.isEmpty() ? "[Lý do từ chối: " + cleanReason + "]" : base + " | [Lý do từ chối: " + cleanReason + "]");
+        } else if ("COMPLETED".equals(status) && !"COMPLETED".equalsIgnoreCase(prevStatus) && registration.getService() != null) {
+            int finalQty = extractApprovedOrRequestedQuantity(base);
+            var svc = registration.getService();
+            int currentAvail = svc.getAvailableQuantity() == null ? 0 : svc.getAvailableQuantity();
+            if (finalQty > currentAvail) {
+                throw new com.coordinationsystem.exception.BadRequestException("Tồn kho dịch vụ/thiết bị không đủ (" + currentAvail + ")");
+            }
+            svc.setAvailableQuantity(currentAvail - finalQty);
+            services.save(svc);
+            if (actorEmail != null && !actorEmail.isBlank()) {
+                String actorName = users.findByEmailIgnoreCase(actorEmail)
+                        .map(u -> u.getFullName())
+                        .filter(n -> n != null && !n.isBlank())
+                        .orElse(actorEmail);
+                String actorLabel = "[Người thực hiện: " + actorName + "]";
+                registration.setRequestDetails(base.isEmpty() ? actorLabel : base + " | " + actorLabel);
+            }
         }
         return registrations.save(registration);
+    }
+
+    private int extractApprovedOrRequestedQuantity(String details) {
+        if (details != null && !details.isBlank()) {
+            var partMatcher = java.util.regex.Pattern.compile("\\[Duyệt một phần:\\s*(\\d+)").matcher(details);
+            if (partMatcher.find()) {
+                try {
+                    return Integer.parseInt(partMatcher.group(1));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        int requested = extractRequestedQuantity(details);
+        return requested > 0 ? requested : 1;
+    }
+
+    private int extractRequestedQuantity(String details) {
+        if (details == null || details.isBlank()) return 0;
+        var matcher = java.util.regex.Pattern.compile("Số lượng:\\s*(\\d+)").matcher(details);
+        if (matcher.find()) {
+            try {
+                return Integer.parseInt(matcher.group(1));
+            } catch (NumberFormatException ignored) {
+                return 0;
+            }
+        }
+        return 0;
     }
 }

@@ -14,8 +14,8 @@ import CoordRequestsPage from './pages/coord/CoordRequestsPage';
 import CoordDonationsPage from './pages/coord/CoordDonationsPage';
 import CoordAllocationsShipmentsPage from './pages/coord/CoordAllocationsShipmentsPage';
 import CoordMasterDataPage from './pages/coord/CoordMasterDataPage';
+import CoordCatalogPointsPage from './pages/coord/CoordCatalogPointsPage';
 import CoordServiceRegistrationsPage from './pages/coord/CoordServiceRegistrationsPage';
-import CoordReportsPage from './pages/coord/CoordReportsPage';
 import AdminAccountsPage from './pages/admin/AdminAccountsPage';
 import AdminServicesPage from './pages/admin/AdminServicesPage';
 import AdminStatisticsPage from './pages/admin/AdminStatisticsPage';
@@ -68,8 +68,9 @@ export default function App() {
             <Route path="donations" element={<CoordDonationsPage />} />
             <Route path="allocations" element={<CoordAllocationsShipmentsPage />} />
             <Route path="master-data" element={<CoordMasterDataPage />} />
-            <Route path="service-registrations" element={<CoordServiceRegistrationsPage />} />
-            <Route path="reports" element={<CoordReportsPage />} />
+            <Route path="catalog-points" element={<CoordCatalogPointsPage />} />
+            <Route path="service-registrations" element={<Navigate to="/coord/catalog-points" replace />} />
+            <Route path="reports" element={<Navigate to="/coord/dashboard" replace />} />
           </Route>
 
           {/* ADMIN workspace */}

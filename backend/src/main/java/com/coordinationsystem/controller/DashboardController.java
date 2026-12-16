@@ -3,6 +3,7 @@ package com.coordinationsystem.controller;
 import com.coordinationsystem.dtoresponse.ApiResponse;
 import com.coordinationsystem.repository.*;
 import com.coordinationsystem.service.InventoryService;
+import com.coordinationsystem.service.SystemAnalyticsService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ public class DashboardController {
     private final DonationItemRepository donationItems;
     private final SupplyMovementRepository supplyMovements;
     private final InventoryService inventoryService;
+    private final SystemAnalyticsService analyticsService;
 
     public DashboardController(AssistanceRequestRepository requests, DonationRepository donations,
                                AllocationRepository allocations, UserRepository users,
@@ -40,7 +42,8 @@ public class DashboardController {
                                CollectionPointRepository collectionPoints,
                                SocialServiceRepository socialServices, ServiceRegistrationRepository serviceRegistrations,
                                RequestItemRepository requestItems, DonationItemRepository donationItems,
-                               SupplyMovementRepository supplyMovements, InventoryService inventoryService) {
+                               SupplyMovementRepository supplyMovements, InventoryService inventoryService,
+                               SystemAnalyticsService analyticsService) {
         this.requests = requests; this.donations = donations; this.allocations = allocations;
         this.users = users; this.userRoles = userRoles;
         this.items = items; this.categories = categories;
@@ -48,6 +51,7 @@ public class DashboardController {
         this.socialServices = socialServices; this.serviceRegistrations = serviceRegistrations;
         this.requestItems = requestItems; this.donationItems = donationItems;
         this.supplyMovements = supplyMovements; this.inventoryService = inventoryService;
+        this.analyticsService = analyticsService;
     }
 
     @GetMapping("/api/dashboard/summary")
@@ -153,6 +157,23 @@ public class DashboardController {
                 "registrationsByStatus", registrationRows.stream().collect(Collectors.groupingBy(sr -> sr.getStatus(), Collectors.counting())),
                 "catalog", serviceRows
         ));
+
+        var itemRows = items.findAll();
+        var topAccounts = analyticsService.computeAccountActivity(userRows, requestRows, registrationRows, donationRows)
+                .stream()
+                .filter(row -> ((Number) row.get("totalCount")).longValue() > 0)
+                .limit(10)
+                .toList();
+        var fulfillmentRates = analyticsService.computeFulfillmentRates(requestRows, requestItemRows, registrationRows);
+        var allProductDemand = analyticsService.computeProductDemand(itemRows, requestItemRows, serviceRows, registrationRows);
+        var topProducts = allProductDemand.stream()
+                .filter(row -> ((Number) row.get("requestCount")).longValue() > 0)
+                .limit(10)
+                .toList();
+
+        result.put("topAccounts", topAccounts);
+        result.put("fulfillmentRates", fulfillmentRates);
+        result.put("topProducts", topProducts);
 
         List<Map<String, Object>> activityHistory = new ArrayList<>();
         requestRows.forEach(r -> {

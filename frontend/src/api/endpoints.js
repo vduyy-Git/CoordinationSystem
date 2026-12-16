@@ -102,9 +102,9 @@ export const serviceApi = {
   register: (payload) => apiClient.post('/service-registrations', payload),
   myRegistrations: () => apiClient.get('/service-registrations/mine'),
   allRegistrations: () => apiClient.get('/admin/service-registrations'),
-  updateRegistrationStatus: (id, value, reason) =>
+  updateRegistrationStatus: (id, value, reason, approvedQuantity) =>
     apiClient.put(
-      `/admin/service-registrations/${id}/status?value=${encodeURIComponent(value)}${reason ? `&reason=${encodeURIComponent(reason)}` : ''}`,
+      `/admin/service-registrations/${id}/status?value=${encodeURIComponent(value)}${reason ? `&reason=${encodeURIComponent(reason)}` : ''}${approvedQuantity != null ? `&approvedQuantity=${encodeURIComponent(approvedQuantity)}` : ''}`,
       {}
     ),
 };
@@ -131,5 +131,7 @@ export const adminApi = {
   adminStatistics: () => apiClient.get('/admin/statistics'),
   reportSummary: () => apiClient.get('/reports/summary'),
   exportCsv: (dataset) => apiClient.download(`/reports/export?dataset=${encodeURIComponent(dataset)}&format=csv`, `coordination-${dataset}.csv`),
+  exportDoc: (dataset) => apiClient.download(`/reports/export?dataset=${encodeURIComponent(dataset)}&format=doc`, `coordination-${dataset}.doc`),
+  exportJson: (dataset) => apiClient.get(`/reports/export?dataset=${encodeURIComponent(dataset)}&format=json`),
   notificationsMine: () => apiClient.get('/notifications/mine'),
 };

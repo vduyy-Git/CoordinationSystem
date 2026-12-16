@@ -19,6 +19,7 @@ export default function CoordRequestsPage() {
 
   // Partial approval / detail modal & reject modal
   const [partialModal, setPartialModal] = useState(null); // { request, lines, reason, attachments }
+  const [servicePartialModal, setServicePartialModal] = useState(null); // { reg, requestedQty, approvedQuantity, reason }
   const [rejectModal, setRejectModal] = useState(null); // { kind: 'request'|'service', id, label, reason }
   const [confirmState, setConfirmState] = useState(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
@@ -108,6 +109,49 @@ export default function CoordRequestsPage() {
       return;
     }
     executeServiceReg(id, value, reason);
+  };
+
+  const parseServiceRequestedQty = (details) => {
+    const m = String(details || '').match(/Số lượng:\s*(\d+)/);
+    return m ? Number(m[1]) : 1;
+  };
+
+  const openServicePartialModal = (reg) => {
+    const requestedQty = parseServiceRequestedQty(reg.requestDetails);
+    const defaultApproved = requestedQty > 1 ? requestedQty - 1 : 1;
+    setServicePartialModal({
+      reg,
+      requestedQty,
+      approvedQuantity: String(defaultApproved),
+      reason: '',
+    });
+  };
+
+  const submitServicePartialApprove = async (e) => {
+    e.preventDefault();
+    if (!servicePartialModal) return;
+    const qty = Number(servicePartialModal.approvedQuantity);
+    if (!Number.isInteger(qty) || qty <= 0 || qty > servicePartialModal.requestedQty) {
+      setError(`Số lượng duyệt phải từ 1 đến ${servicePartialModal.requestedQty}.`);
+      return;
+    }
+    setError('');
+    setMessage('');
+    try {
+      await serviceApi.updateRegistrationStatus(
+        servicePartialModal.reg.id,
+        'PARTIALLY_APPROVED',
+        servicePartialModal.reason.trim(),
+        qty
+      );
+      setMessage(
+        `Đã duyệt một phần (${qty}/${servicePartialModal.requestedQty}) cho đăng ký ${servicePartialModal.reg.service?.name || ''}.`
+      );
+      setServicePartialModal(null);
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+    }
   };
 
   const executeRejectModal = async (target, cleanReason) => {
@@ -305,6 +349,43 @@ export default function CoordRequestsPage() {
   };
 
   const processedStatuses = new Set(['APPROVED', 'PARTIALLY_APPROVED', 'ALLOCATING', 'FULFILLING', 'COMPLETED']);
+  const extractServicePriority = (details) => {
+    const m = String(details || '').match(/Mức độ ưu tiên:\s*(URGENT|HIGH|NORMAL|LOW)/i);
+    return m ? m[1].toUpperCase() : '';
+  };
+
+  const parseServiceDetails = (reg) => {
+    const raw = String(reg?.requestDetails || '');
+    const parts = raw.split('|').map((s) => s.trim()).filter(Boolean);
+    let qty = null;
+    let title = '';
+    let address = '';
+    let approved = '';
+    const extra = [];
+    parts.forEach((p) => {
+      if (/^Số lượng:\s*\d+/i.test(p)) {
+        qty = p.replace(/^Số lượng:\s*/i, '').trim();
+      } else if (/^Tiêu đề:/i.test(p)) {
+        title = p.replace(/^Tiêu đề:\s*/i, '').trim();
+      } else if (/^Mức độ ưu tiên:/i.test(p)) {
+        // handled by extractServicePriority
+      } else if (/^Địa chỉ:/i.test(p)) {
+        address = p.replace(/^Địa chỉ:\s*/i, '').trim();
+      } else if (/^\[Duyệt một phần:/i.test(p)) {
+        const m = p.match(/\[Duyệt một phần:\s*([^\]]+)\]/i);
+        if (m) approved = m[1].trim();
+      } else if (!/^Minh chứng:/i.test(p)) {
+        extra.push(p);
+      }
+    });
+    return {
+      qty: qty || '1',
+      title: title || extra[0] || reg?.service?.name || '—',
+      address: address || reg?.user?.address || reg?.service?.serviceArea || '—',
+      approved,
+    };
+  };
+
   const filtered = requests.filter((r) => {
     const st = String(r.status || '').toUpperCase();
     const pr = String(r.priority || '').toUpperCase();
@@ -316,6 +397,32 @@ export default function CoordRequestsPage() {
     const text = `${r.requestCode} ${r.title} ${r.deliveryAddress} ${r.recipient?.fullName || ''} ${r.recipient?.phone || ''}`.toLowerCase();
     return !search.trim() || text.includes(search.trim().toLowerCase());
   });
+
+  const filteredServiceRegs = serviceRegs.filter((reg) => {
+    const st = String(reg.status || '').toUpperCase();
+    const pr = extractServicePriority(reg.requestDetails);
+    if (filter === 'pending' && st !== 'PENDING') return false;
+    if (filter === 'urgent' && pr !== 'URGENT') return false;
+    if (filter === 'processed' && !processedStatuses.has(st)) return false;
+    if (filter === 'rejected' && st !== 'REJECTED') return false;
+    if (priorityFilter && pr !== priorityFilter) return false;
+    const code = `DV-${String(reg.id).padStart(4, '0')}`;
+    const text = `${code} ${reg.service?.name || ''} ${reg.requestDetails || ''} ${reg.user?.fullName || ''} ${reg.user?.phone || ''} ${reg.user?.email || ''}`.toLowerCase();
+    return !search.trim() || text.includes(search.trim().toLowerCase());
+  });
+
+  const totalPendingCount =
+    requests.filter((r) => r.status === 'PENDING').length +
+    serviceRegs.filter((r) => r.status === 'PENDING').length;
+  const totalUrgentCount =
+    requests.filter((r) => r.priority === 'URGENT').length +
+    serviceRegs.filter((r) => extractServicePriority(r.requestDetails) === 'URGENT').length;
+  const totalProcessedCount =
+    requests.filter((r) => processedStatuses.has(r.status)).length +
+    serviceRegs.filter((r) => processedStatuses.has(r.status)).length;
+  const totalRejectedCount =
+    requests.filter((r) => r.status === 'REJECTED').length +
+    serviceRegs.filter((r) => r.status === 'REJECTED').length;
 
   return (
     <div>
@@ -331,11 +438,11 @@ export default function CoordRequestsPage() {
 
       <div className="tabs-bar">
         {[
-          ['all', `Tất cả (${requests.length})`],
-          ['pending', `Chờ duyệt (${requests.filter((r) => r.status === 'PENDING').length})`],
-          ['urgent', `Khẩn cấp (${requests.filter((r) => r.priority === 'URGENT').length})`],
-          ['processed', `Đã duyệt / Đang xử lý (${requests.filter((r) => processedStatuses.has(r.status)).length})`],
-          ['rejected', `Từ chối (${requests.filter((r) => r.status === 'REJECTED').length})`],
+          ['all', `Tất cả (${requests.length + serviceRegs.length})`],
+          ['pending', `Chờ duyệt (${totalPendingCount})`],
+          ['urgent', `Khẩn cấp (${totalUrgentCount})`],
+          ['processed', `Đã duyệt / Đang xử lý (${totalProcessedCount})`],
+          ['rejected', `Từ chối (${totalRejectedCount})`],
         ].map(([key, label]) => (
           <button key={key} type="button" className={`tab-btn ${filter === key ? 'active' : ''}`} onClick={() => setFilter(key)}>
             {label}
@@ -345,7 +452,7 @@ export default function CoordRequestsPage() {
 
       <div className="card">
         <div className="card-header">
-          <div className="card-title">Danh sách yêu cầu hỗ trợ ({filtered.length})</div>
+          <div className="card-title">Danh sách yêu cầu hỗ trợ vật tư ({filtered.length})</div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <input
               className="form-control"
@@ -449,74 +556,104 @@ export default function CoordRequestsPage() {
       <div className="card" style={{ marginTop: 20 }}>
         <div className="card-header">
           <div className="card-title">
-            Yêu cầu Dịch vụ xã hội &amp; Thiết bị từ người dân ({serviceRegs.length})
+            Danh sách yêu cầu dịch vụ xã hội và thiết bị ({filteredServiceRegs.length})
           </div>
-          <span className="badge badge-warning">
-            Chờ duyệt: {serviceRegs.filter((r) => r.status === 'PENDING').length}
-          </span>
         </div>
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Người dân</th>
+                <th>Mã</th>
+                <th>Người yêu cầu</th>
+                <th>Nội dung &amp; Địa chỉ</th>
                 <th>Dịch vụ / Thiết bị</th>
-                <th>Nội dung &amp; Số lượng yêu cầu</th>
-                <th>Ngày gửi</th>
+                <th>Ưu tiên</th>
                 <th>Trạng thái</th>
-                <th>Thao tác</th>
+                <th>Ngày gửi</th>
+                <th style={{ textAlign: 'center', width: 64 }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {serviceRegs.length === 0 ? (
-                <tr><td colSpan={6}>Chưa có yêu cầu dịch vụ / thiết bị nào từ người dân.</td></tr>
+              {filteredServiceRegs.length === 0 ? (
+                <tr><td colSpan={8}>Không có yêu cầu dịch vụ / thiết bị phù hợp.</td></tr>
               ) : (
-                serviceRegs.map((reg) => (
+                filteredServiceRegs.map((reg) => {
+                  const info = parseServiceDetails(reg);
+                  const svcPriority = extractServicePriority(reg.requestDetails) || 'NORMAL';
+                  return (
                   <tr key={reg.id}>
-                    <td>
-                      <strong>{reg.user?.fullName || '—'}</strong>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-light)' }}>{reg.user?.phone || reg.user?.email}</div>
+                    <td style={{ fontFamily: 'monospace', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                      {`DV-${String(reg.id).padStart(4, '0')}`}
                     </td>
-                    <td><strong>{reg.service?.name || '—'}</strong></td>
-                    <td>{reg.requestDetails || '—'}</td>
-                    <td>{formatDate(reg.createdAt)}</td>
-                    <td><StatusBadge status={reg.status} /></td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {reg.status === 'PENDING' && (
-                          <>
-                            <button type="button" className="btn btn-success btn-sm" onClick={() => decideServiceReg(reg.id, 'APPROVED', '', reg)}>
-                              Duyệt
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              onClick={() =>
-                                setRejectModal({
-                                  kind: 'service',
-                                  id: reg.id,
-                                  label: reg.service?.name || `Đăng ký #${reg.id}`,
-                                  personName: reg.user?.fullName || reg.service?.name || `Đăng ký #${reg.id}`,
-                                  items: [
-                                    `${reg.service?.name || 'Dịch vụ'}${reg.requestDetails ? ` (${reg.requestDetails})` : ''}`,
-                                  ],
-                                  reason: '',
-                                })
-                              }
-                            >
-                              Từ chối
-                            </button>
-                          </>
-                        )}
-                        {reg.status === 'APPROVED' && (
-                          <button type="button" className="btn btn-primary btn-sm" onClick={() => decideServiceReg(reg.id, 'COMPLETED')}>
-                            Hoàn tất
-                          </button>
-                        )}
+                    <td style={{ maxWidth: 165 }}>
+                      <strong>{reg.user?.fullName || '—'}</strong>
+                      <div
+                        title={reg.user?.phone || reg.user?.email || '—'}
+                        style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.78rem', color: 'var(--text-light)', marginTop: 2 }}
+                      >
+                        <Phone size={12} strokeWidth={1.75} style={{ flexShrink: 0 }} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {reg.user?.phone || reg.user?.email || '—'}
+                        </span>
                       </div>
                     </td>
+                    <td>
+                      <strong>{info.title}</strong>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-light)' }}>{info.address}</div>
+                    </td>
+                    <td>
+                      <div style={{ fontSize: '0.82rem' }}>
+                        • {reg.service?.name || '—'}: {info.qty}
+                        {info.approved && ` (Duyệt: ${info.approved})`}
+                      </div>
+                    </td>
+                    <td><PriorityBadge priority={svcPriority} /></td>
+                    <td><StatusBadge status={reg.status} /></td>
+                    <td>{formatDate(reg.createdAt)}</td>
+                    <td style={{ textAlign: 'center' }}>
+                      <RowActionMenu
+                        actions={[
+                          {
+                            label: reg.status === 'PENDING' ? 'Xem & Duyệt 1 phần' : 'Xem chi tiết',
+                            icon: Eye,
+                            variant: 'primary',
+                            onClick: () => openServicePartialModal(reg),
+                          },
+                          reg.status === 'PENDING' && {
+                            label: 'Duyệt đủ',
+                            icon: CheckCircle2,
+                            variant: 'success',
+                            onClick: () => decideServiceReg(reg.id, 'APPROVED', '', reg),
+                          },
+                          (reg.status === 'APPROVED' || reg.status === 'PARTIALLY_APPROVED') && {
+                            label: 'Hoàn tất',
+                            icon: CheckCircle2,
+                            variant: 'success',
+                            onClick: () => decideServiceReg(reg.id, 'COMPLETED'),
+                          },
+                          reg.status === 'PENDING' && {
+                            label: 'Từ chối',
+                            icon: XCircle,
+                            variant: 'danger',
+                            dividerBefore: true,
+                            onClick: () =>
+                              setRejectModal({
+                                kind: 'service',
+                                id: reg.id,
+                                label: reg.service?.name || `Đăng ký #${reg.id}`,
+                                personName: reg.user?.fullName || reg.service?.name || `Đăng ký #${reg.id}`,
+                                items: [
+                                  `${reg.service?.name || 'Dịch vụ'}${reg.requestDetails ? ` (${reg.requestDetails})` : ''}`,
+                                ],
+                                reason: '',
+                              }),
+                          },
+                        ]}
+                      />
+                    </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -550,6 +687,81 @@ export default function CoordRequestsPage() {
                   <button type="button" className="btn btn-outline" onClick={() => setRejectModal(null)}>Hủy</button>
                   <button type="submit" className="btn btn-danger">Xác nhận từ chối</button>
                 </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {servicePartialModal && (
+        <div className="modal-backdrop" onClick={() => setServicePartialModal(null)}>
+          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>Chi tiết &amp; Duyệt một phần: {`DV-${String(servicePartialModal.reg.id).padStart(4, '0')}`}</h3>
+                <StatusBadge status={servicePartialModal.reg.status} />
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setServicePartialModal(null)}>✕</button>
+            </div>
+            <div className="modal-body">
+              <p style={{ marginBottom: 12 }}>
+                <strong>Người yêu cầu:</strong> {servicePartialModal.reg.user?.fullName || '—'} ({servicePartialModal.reg.user?.phone || servicePartialModal.reg.user?.email || '—'})<br />
+                <strong>Khu vực / Địa chỉ:</strong> {servicePartialModal.reg.user?.address || servicePartialModal.reg.service?.serviceArea || '—'}<br />
+                <strong>Mô tả:</strong> {servicePartialModal.reg.requestDetails || '—'}
+              </p>
+
+              <form onSubmit={submitServicePartialApprove}>
+                <table className="data-table" style={{ marginBottom: 14 }}>
+                  <thead>
+                    <tr>
+                      <th>Dịch vụ / Thiết bị</th>
+                      <th>Yêu cầu</th>
+                      <th>Số lượng duyệt</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>{servicePartialModal.reg.service?.name || '—'}</td>
+                      <td>{servicePartialModal.requestedQty}</td>
+                      <td>
+                        {servicePartialModal.reg.status === 'PENDING' ? (
+                          <input
+                            type="number"
+                            min="1"
+                            max={servicePartialModal.requestedQty}
+                            step="1"
+                            className="form-control"
+                            style={{ width: 120 }}
+                            value={servicePartialModal.approvedQuantity}
+                            onChange={(e) => setServicePartialModal((prev) => ({ ...prev, approvedQuantity: e.target.value }))}
+                            required
+                          />
+                        ) : (
+                          <strong>{servicePartialModal.requestedQty}</strong>
+                        )}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                {servicePartialModal.reg.status === 'PENDING' && (
+                  <>
+                    <div className="form-group">
+                      <label className="form-label">Ghi chú duyệt một phần</label>
+                      <input
+                        className="form-control"
+                        value={servicePartialModal.reason}
+                        onChange={(e) => setServicePartialModal((prev) => ({ ...prev, reason: e.target.value }))}
+                        placeholder="Ví dụ: Cân đối theo số lượng thiết bị hiện tại"
+                      />
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                      <button type="submit" className="btn btn-primary">Xác nhận duyệt theo số lượng trên</button>
+                    </div>
+                    </div>
+                  </>
+                )}
               </form>
             </div>
           </div>
@@ -641,7 +853,9 @@ export default function CoordRequestsPage() {
                         placeholder="Ví dụ: Cân đối theo tồn kho hiện tại"
                       />
                     </div>
-                    <button type="submit" className="btn btn-primary">Xác nhận duyệt theo số lượng trên</button>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                      <button type="submit" className="btn btn-primary">Xác nhận duyệt theo số lượng trên</button>
+                    </div>
                   </>
                 )}
               </form>

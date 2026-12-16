@@ -64,9 +64,33 @@ const ROLE_LABELS = {
   USER: 'Người dân / Mạnh thường quân (USER)',
 };
 
-function BreakdownList({ title, data = {}, labelMap = {}, color = '#0F766E' }) {
-  const entries = Object.entries(data || {});
-  const total = entries.reduce((sum, [, count]) => sum + Number(count || 0), 0);
+const SUPPLY_REQUEST_STATUSES = [
+  'PENDING',
+  'APPROVED',
+  'PARTIALLY_APPROVED',
+  'FULFILLING',
+  'COMPLETED',
+  'REJECTED',
+  'CANCELLED',
+  'EXPIRED',
+];
+
+const SERVICE_REQUEST_STATUSES = [
+  'PENDING',
+  'APPROVED',
+  'PARTIALLY_APPROVED',
+  'COMPLETED',
+  'REJECTED',
+  'CANCELLED',
+];
+
+function BreakdownList({ title, data = {}, keys = null, labelMap = {}, color = '#0F766E' }) {
+  const source = data || {};
+  const orderedKeys = Array.isArray(keys)
+    ? [...keys, ...Object.keys(source).filter((k) => !keys.includes(k))]
+    : Object.keys(source);
+  const entries = orderedKeys.map((k) => [k, Number(source[k] || 0)]);
+  const total = entries.reduce((sum, [, count]) => sum + count, 0);
 
   return (
     <div className="card">
@@ -117,6 +141,7 @@ export default function AdminStatisticsPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [exporting, setExporting] = useState('');
+  const [exportFormat, setExportFormat] = useState('pdf'); // 'csv' | 'doc' | 'pdf'
   const [svcFilter, setSvcFilter] = useState('ALL');
   const [svcForm, setSvcForm] = useState(EMPTY_SVC_FORM);
   const [svcEditingId, setSvcEditingId] = useState(null);
@@ -143,11 +168,93 @@ export default function AdminStatisticsPage() {
     loadStats();
   }, []);
 
+  const openPdfPrintWindow = (tableData) => {
+    const win = window.open('', '_blank', 'width=960,height=720');
+    if (!win) {
+      throw new Error('Trình duyệt đang chặn cửa sổ bật lên. Vui lòng cho phép popup để xuất PDF.');
+    }
+    const escHtml = (v) =>
+      String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    const headers = Array.isArray(tableData?.headers) ? tableData.headers : [];
+    const rows = Array.isArray(tableData?.rows) ? tableData.rows : [];
+    const now = new Date();
+    const nowText = now.toLocaleString('vi-VN');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const yyyy = now.getFullYear();
+    const dateLine = `Đà Nẵng, ngày ${dd} tháng ${mm} năm ${yyyy}`;
+    const html = `<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escHtml(tableData?.title || 'Báo cáo hệ thống')}</title>
+  <style>
+    @page { size: A4 landscape; margin: 14mm; }
+    body { font-family: "Times New Roman", Arial, sans-serif; color: #1e293b; margin: 0; padding: 12px; }
+    .rpt-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 10px; border-bottom: 2px solid #0f766e; margin-bottom: 14px; }
+    .org-name { font-size: 13px; font-weight: 700; color: #0f5132; text-transform: uppercase; }
+    .org-sub { font-size: 12px; color: #475569; margin-top: 2px; }
+    .nation-box { text-align: center; }
+    .nation { font-size: 13px; font-weight: 700; text-transform: uppercase; }
+    .motto { font-size: 12px; font-weight: 700; text-decoration: underline; margin-top: 2px; }
+    h1 { font-size: 18px; color: #0B2545; text-align: center; text-transform: uppercase; margin: 0 0 6px; }
+    .meta { font-size: 12px; color: #475569; text-align: center; font-style: italic; margin-bottom: 14px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: left; font-size: 12px; }
+    th { background: #0B2545; color: #fff; font-weight: 700; }
+    tr:nth-child(even) td { background: #f8fafc; }
+    .rpt-footer { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-top: 22px; padding-top: 12px; border-top: 1px solid #cbd5e1; font-size: 12px; page-break-inside: avoid; }
+    .footer-meta { color: #475569; line-height: 1.5; }
+    .sign-box { text-align: center; min-width: 220px; }
+    .sign-title { font-weight: 700; margin-top: 4px; text-transform: uppercase; }
+    .sign-note { color: #64748b; font-size: 11px; margin-top: 38px; }
+  </style>
+</head>
+<body>
+  <h1>${escHtml(tableData?.title || 'Báo cáo hệ thống')}</h1>
+  <div class="meta">Ngày xuất báo cáo: ${escHtml(nowText)}</div>
+  <table>
+    <thead><tr>${headers.map((h) => `<th>${escHtml(h)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${escHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+  </table>
+  <footer class="rpt-footer">
+    <div class="footer-meta">
+      <div><strong>Nguồn dữ liệu:</strong> Hệ thống Điều phối Hỗ trợ (Coordination System)</div>
+      <div>Xuất tự động lúc ${escHtml(nowText)}</div>
+    </div>
+    <div class="sign-box">
+      <div><em>${escHtml(dateLine)}</em></div>
+      <div class="sign-title">Người lập báo cáo</div>
+      <div class="sign-note">(Ký và ghi rõ họ tên)</div>
+    </div>
+  </footer>
+  <script>
+    window.onload = function () {
+      setTimeout(function () { window.print(); }, 200);
+    };
+  </script>
+</body>
+</html>`;
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  };
+
   const handleExport = async (dataset) => {
     setExporting(dataset);
     setError('');
     try {
-      await adminApi.exportCsv(dataset);
+      if (exportFormat === 'doc') {
+        await adminApi.exportDoc(dataset);
+      } else if (exportFormat === 'pdf') {
+        const tableData = await adminApi.exportJson(dataset);
+        openPdfPrintWindow(tableData);
+      } else {
+        await adminApi.exportCsv(dataset);
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -230,6 +337,10 @@ export default function AdminStatisticsPage() {
   const fulfill = stats?.fulfillment || {};
   const inv = stats?.inventory || {};
   const svcs = stats?.services || {};
+  const topAccounts = Array.isArray(stats?.topAccounts) ? stats.topAccounts : [];
+  const fulfillmentRates = stats?.fulfillmentRates || {};
+  const topProducts = Array.isArray(stats?.topProducts) ? stats.topProducts : [];
+  const maxProductReq = Math.max(1, ...topProducts.map((p) => Number(p.requestCount || 0)));
   const stockItems = Array.isArray(inv.stockItems) ? inv.stockItems : [];
   const serviceCatalog = Array.isArray(svcs.catalog) ? svcs.catalog : [];
   const activityHistory = Array.isArray(stats?.activityHistory) ? stats.activityHistory : [];
@@ -264,109 +375,47 @@ export default function AdminStatisticsPage() {
       {error && <div className="alert alert-error">{error}</div>}
       {message && <div className="alert alert-success">{message}</div>}
 
-      {(() => {
-        const overviewBars = [
-          {
-            key: 'users',
-            label: 'Tổng tài khoản',
-            value: Number(users.total ?? 0),
-            display: String(users.total ?? 0),
-            sub: `Hoạt động: ${users.active ?? 0} · Khóa: ${users.locked ?? 0}`,
-            color: '#0F766E',
-          },
-          {
-            key: 'requests',
-            label: 'Yêu cầu hỗ trợ',
-            value: Number(reqs.total ?? 0),
-            display: String(reqs.total ?? 0),
-            sub: `Đề nghị: ${formatQty(reqs.totalRequestedQuantity || 0)} · Duyệt: ${formatQty(reqs.totalApprovedQuantity || 0)}`,
-            color: '#0369A1',
-          },
-          {
-            key: 'donations',
-            label: 'Phiếu quyên góp',
-            value: Number(dons.total ?? 0),
-            display: String(dons.total ?? 0),
-            sub: `Đề nghị: ${formatQty(dons.totalOfferedQuantity || 0)} · Nhận: ${formatQty(dons.totalReceivedQuantity || 0)}`,
-            color: '#B45309',
-          },
-          {
-            key: 'allocations',
-            label: 'Phân bổ & Bàn giao',
-            value: Number(fulfill.allocationsTotal ?? 0),
-            display: String(fulfill.allocationsTotal ?? 0),
-            sub: `Tổng đợt phân bổ kho`,
-            color: '#15803D',
-          },
-          {
-            key: 'stock',
-            label: 'Tồn kho khả dụng',
-            value: Number(inv.totalStockAvailable ?? 0),
-            display: formatQty(inv.totalStockAvailable || 0),
-            sub: `Mặt hàng: ${inv.totalItems ?? 0} · Sắp hết: ${inv.lowStockItemsCount ?? 0}`,
-            color: '#0D9488',
-          },
-          {
-            key: 'services',
-            label: 'Dịch vụ & Thiết bị',
-            value: Number(svcs.total ?? 0),
-            display: String(svcs.total ?? 0),
-            sub: `Đang mở: ${svcs.active ?? 0} · Đăng ký: ${svcs.registrationsTotal ?? 0}`,
-            color: '#0E7490',
-          },
-        ];
-        const maxBar = Math.max(1, ...overviewBars.map((b) => b.value));
-        return (
-          <div className="card" style={{ marginBottom: 20 }}>
-            <div className="card-header">
-              <div className="card-title">
-                <BarChart3 size={16} style={{ marginRight: 6, verticalAlign: 'text-bottom' }} />
-                Biểu đồ cột tổng quan toàn hệ thống
-              </div>
-              <span className="badge badge-neutral">6 chỉ số chính</span>
-            </div>
-            <div className="card-body">
-              <div className="vbar-grid">
-                {overviewBars.map((bar) => {
-                  const pct = bar.value <= 0 ? 4 : Math.max(10, Math.round((bar.value / maxBar) * 100));
-                  return (
-                    <div key={bar.key} className="vbar-col">
-                      <div className="vbar-value" style={{ color: bar.color }}>{bar.display}</div>
-                      <div className="vbar-track">
-                        <div className="vbar-fill" style={{ height: `${pct}%`, background: bar.color }} />
-                      </div>
-                      <div className="vbar-label">{bar.label}</div>
-                      <div className="vbar-sub">{bar.sub}</div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      <div className="card" style={{ marginBottom: 18 }}>
+      <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-header">
           <div className="card-title">
-            <Activity size={16} style={{ marginRight: 6, verticalAlign: 'text-bottom' }} />
-            Hạ tầng &amp; Xuất báo cáo nhanh (CSV)
+            <Download size={16} style={{ marginRight: 6, verticalAlign: 'text-bottom' }} />
+            Xuất dữ liệu báo cáo ({exportFormat.toUpperCase()})
           </div>
-          <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-            Danh mục: <strong>{inv.totalCategories ?? 0}</strong> · Điểm tập kết: <strong>{inv.totalCollectionPoints ?? 0}</strong> · Biến động kho: <strong>{inv.movementsTotal ?? 0}</strong>
+          <div className="filter-pills" style={{ margin: 0 }}>
+            <button
+              type="button"
+              className={`filter-pill ${exportFormat === 'pdf' ? 'active' : ''}`}
+              onClick={() => setExportFormat('pdf')}
+            >
+              PDF (.pdf)
+            </button>
+            <button
+              type="button"
+              className={`filter-pill ${exportFormat === 'doc' ? 'active' : ''}`}
+              onClick={() => setExportFormat('doc')}
+            >
+              Word (.doc)
+            </button>
+            <button
+              type="button"
+              className={`filter-pill ${exportFormat === 'csv' ? 'active' : ''}`}
+              onClick={() => setExportFormat('csv')}
+            >
+              Excel / CSV (.csv)
+            </button>
           </div>
         </div>
         <div className="card-body" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {[
-            { key: 'requests', label: 'Xuất Yêu cầu hỗ trợ' },
-            { key: 'donations', label: 'Xuất Quyên góp' },
-            { key: 'allocations', label: 'Xuất Phân bổ' },
-            { key: 'inventory', label: 'Xuất Tồn kho' },
+            { key: 'account-activity', label: 'Tài khoản yêu cầu / trao tặng (tất cả)' },
+            { key: 'fulfillment-rate', label: 'Tỉ lệ đáp ứng nhu cầu' },
+            { key: 'product-demand', label: 'Sản phẩm & dịch vụ theo lượt yêu cầu (tất cả)' },
+            { key: 'requests-by-status', label: 'Yêu cầu theo trạng thái (Vật tư & Dịch vụ)' },
           ].map((btn) => (
             <button
               key={btn.key}
               type="button"
-              className="btn btn-outline btn-sm"
+              className="btn btn-gold btn-sm"
               disabled={exporting === btn.key}
               onClick={() => handleExport(btn.key)}
             >
@@ -377,72 +426,150 @@ export default function AdminStatisticsPage() {
         </div>
       </div>
 
-      <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, marginBottom: 18 }}>
-        <BreakdownList title="Tài khoản theo vai trò" data={users.byRole} labelMap={ROLE_LABELS} color="#0F766E" />
-        <BreakdownList title="Yêu cầu hỗ trợ theo trạng thái" data={reqs.byStatus} labelMap={STATUS_LABELS} color="#0369A1" />
-        <BreakdownList title="Yêu cầu hỗ trợ theo mức độ ưu tiên" data={reqs.byPriority} labelMap={PRIORITY_LABELS} color="#D97706" />
-        <BreakdownList title="Phiếu quyên góp theo trạng thái" data={dons.byStatus} labelMap={STATUS_LABELS} color="#B45309" />
-        <BreakdownList title="Phân bổ vật tư theo trạng thái" data={fulfill.allocationsByStatus} labelMap={STATUS_LABELS} color="#15803D" />
-        <BreakdownList title="Biến động nhập / xuất kho" data={inv.movementsByType} labelMap={STATUS_LABELS} color="#0E7490" />
-        <BreakdownList title="Dịch vụ & Thiết bị theo loại" data={svcs.byType} color="#0F766E" />
-        <BreakdownList title="Hồ sơ đăng ký dịch vụ theo trạng thái" data={svcs.registrationsByStatus} labelMap={STATUS_LABELS} color="#0284C7" />
-      </div>
-
-      <div className="card">
+      <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-header">
           <div className="card-title">
-            <BarChart3 size={16} style={{ marginRight: 6, verticalAlign: 'text-bottom' }} />
-            Chi tiết tồn kho toàn hệ thống ({stockItems.length} mặt hàng)
+            <Activity size={16} style={{ marginRight: 6, verticalAlign: 'text-bottom' }} />
+            Tỉ lệ đáp ứng nhu cầu
+          </div>
+          <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+            Tổng hợp: <strong>{fulfillmentRates.overallRate ?? 0}%</strong> ({fulfillmentRates.overallFulfilledRequests ?? 0}/{fulfillmentRates.overallTotalRequests ?? 0} lượt)
+          </span>
+        </div>
+        <div className="card-body">
+          <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+            {[
+              {
+                label: 'Tổng hợp toàn hệ thống',
+                rate: Number(fulfillmentRates.overallRate ?? 0),
+                sub: `${fulfillmentRates.overallFulfilledRequests ?? 0}/${fulfillmentRates.overallTotalRequests ?? 0} lượt được đáp ứng`,
+                color: '#0F766E',
+              },
+              {
+                label: 'Yêu cầu vật tư (theo lượt)',
+                rate: Number(fulfillmentRates.supplyRequestRate ?? 0),
+                sub: `${fulfillmentRates.supplyFulfilledRequests ?? 0}/${fulfillmentRates.supplyTotalRequests ?? 0} đơn đã duyệt / hoàn thành`,
+                color: '#0369A1',
+              },
+              {
+                label: 'Yêu cầu vật tư (theo số lượng)',
+                rate: Number(fulfillmentRates.supplyQtyRate ?? 0),
+                sub: `${formatQty(fulfillmentRates.supplyApprovedQty ?? 0)}/${formatQty(fulfillmentRates.supplyRequestedQty ?? 0)} đơn vị được duyệt`,
+                color: '#15803D',
+              },
+              {
+                label: 'Dịch vụ xã hội & thiết bị',
+                rate: Number(fulfillmentRates.serviceRequestRate ?? 0),
+                sub: `${fulfillmentRates.serviceFulfilledRequests ?? 0}/${fulfillmentRates.serviceTotalRequests ?? 0} lượt đã duyệt / hoàn thành`,
+                color: '#B45309',
+              },
+            ].map((item) => (
+              <div key={item.label} style={{ padding: 12, borderRadius: 10, border: '1px solid var(--border)', background: '#FAFAF8' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
+                  <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-mid)' }}>{item.label}</span>
+                  <strong style={{ fontSize: '1.1rem', color: item.color }}>{item.rate}%</strong>
+                </div>
+                <div style={{ height: 8, borderRadius: 999, background: '#E2E8F0', overflow: 'hidden', marginBottom: 6 }}>
+                  <div style={{ width: `${Math.min(100, Math.max(0, item.rate))}%`, height: '100%', background: item.color, borderRadius: 999 }} />
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{item.sub}</div>
+              </div>
+            ))}
           </div>
         </div>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Vật tư</th>
-                <th>Đơn vị</th>
-                <th>Tổng nhập</th>
-                <th>Đã giữ / phân bổ</th>
-                <th>Khả dụng</th>
-                <th style={{ width: 220 }}>Mức tồn kho</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stockItems.length === 0 ? (
-                <tr><td colSpan={6}>Chưa có dữ liệu tồn kho.</td></tr>
-              ) : (
-                stockItems.map((row) => {
-                  const avail = Number(row.available || 0);
-                  const pct = Math.max(4, Math.min(100, Math.round((avail / maxStock) * 100)));
-                  const low = avail < 10;
-                  return (
-                    <tr key={row.itemId}>
-                      <td><strong>{row.itemName}</strong></td>
-                      <td>{row.unitSymbol || 'đv'}</td>
-                      <td>{formatQty(row.inbound || 0)}</td>
-                      <td>{formatQty(row.reserved || 0)}</td>
+      </div>
+
+      <div className="grid-2" style={{ marginBottom: 20 }}>
+        <div className="card" style={{ marginBottom: 0 }}>
+          <div className="card-header">
+            <div className="card-title">Top 10 tài khoản có lượt yêu cầu hỗ trợ / trao tặng cao nhất</div>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Tài khoản</th>
+                  <th>Yêu cầu</th>
+                  <th>Trao tặng</th>
+                  <th>Tổng lượt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {topAccounts.length === 0 ? (
+                  <tr><td colSpan={5}>Chưa có dữ liệu tài khoản.</td></tr>
+                ) : (
+                  topAccounts.map((acc, idx) => (
+                    <tr key={acc.userId || idx}>
+                      <td><strong>{idx + 1}</strong></td>
                       <td>
-                        <strong style={{ color: low ? '#DC2626' : '#0F766E' }}>{formatQty(avail)}</strong>
+                        <strong>{acc.fullName}</strong>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-light)' }}>{acc.email}</div>
                       </td>
-                      <td>
-                        <div style={{ height: 8, borderRadius: 999, background: '#E2E8F0', overflow: 'hidden' }}>
-                          <div
-                            style={{
-                              width: `${avail <= 0 ? 0 : pct}%`,
-                              height: '100%',
-                              background: low ? '#DC2626' : '#0F766E',
-                              borderRadius: 999,
-                            }}
-                          />
-                        </div>
-                      </td>
+                      <td>{acc.requestCount}</td>
+                      <td>{acc.donationCount}</td>
+                      <td><strong style={{ color: '#0F766E' }}>{acc.totalCount}</strong></td>
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
+
+        <div className="card" style={{ marginBottom: 0 }}>
+          <div className="card-header">
+            <div className="card-title">Top 10 sản phẩm có lượt yêu cầu cao nhất</div>
+            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Vật tư &amp; Dịch vụ/Thiết bị</span>
+          </div>
+          <div className="card-body">
+            {topProducts.length === 0 ? (
+              <p style={{ color: 'var(--text-light)', margin: 0 }}>Chưa có dữ liệu lượt yêu cầu sản phẩm.</p>
+            ) : (
+              <div style={{ display: 'grid', gap: 10 }}>
+                {topProducts.map((p, idx) => {
+                  const cnt = Number(p.requestCount || 0);
+                  const pct = Math.max(6, Math.round((cnt / maxProductReq) * 100));
+                  const isSupply = p.categoryType === 'Vật tư';
+                  const barColor = isSupply ? '#0369A1' : '#B45309';
+                  return (
+                    <div key={p.id || idx}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem', marginBottom: 4, gap: 8 }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                          <strong>{idx + 1}. {p.name}</strong>
+                          <span className={`badge ${isSupply ? 'badge-info' : 'badge-warning'}`} style={{ fontSize: '0.7rem' }}>
+                            {isSupply ? 'Vật tư' : 'DV & Thiết bị'}
+                          </span>
+                        </span>
+                        <strong style={{ color: barColor, whiteSpace: 'nowrap' }}>{cnt} lượt</strong>
+                      </div>
+                      <div style={{ height: 7, borderRadius: 999, background: '#E2E8F0', overflow: 'hidden' }}>
+                        <div style={{ width: `${pct}%`, height: '100%', background: barColor, borderRadius: 999 }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid-2" style={{ marginBottom: 20 }}>
+        <BreakdownList
+          title="Yêu cầu vật tư theo trạng thái"
+          data={reqs.byStatus}
+          keys={SUPPLY_REQUEST_STATUSES}
+          labelMap={STATUS_LABELS}
+          color="#0369A1"
+        />
+        <BreakdownList
+          title="Yêu cầu dịch vụ xã hội & thiết bị theo trạng thái"
+          data={svcs.registrationsByStatus}
+          keys={SERVICE_REQUEST_STATUSES}
+          labelMap={STATUS_LABELS}
+          color="#0284C7"
+        />
       </div>
 
       <div className="card" style={{ marginTop: 20 }}>

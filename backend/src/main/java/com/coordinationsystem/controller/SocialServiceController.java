@@ -56,9 +56,11 @@ public class SocialServiceController {
     @PutMapping("/api/admin/service-registrations/{id}/status")
     @PreAuthorize("hasAnyRole('ADMIN','COORDINATOR')")
     public ApiResponse<ServiceRegistration> decide(@PathVariable Long id, @RequestParam String value,
-                                                   @RequestParam(required = false) String reason) {
-        if (!List.of("APPROVED", "REJECTED", "COMPLETED").contains(value))
+                                                   @RequestParam(required = false) String reason,
+                                                   @RequestParam(required = false) Integer approvedQuantity,
+                                                   Authentication auth) {
+        if (!List.of("APPROVED", "PARTIALLY_APPROVED", "REJECTED", "COMPLETED").contains(value))
             throw new com.coordinationsystem.exception.BadRequestException("Trạng thái không hợp lệ");
-        return ApiResponse.success("Đã cập nhật đăng ký", service.decide(id, value, reason));
+        return ApiResponse.success("Đã cập nhật đăng ký", service.decide(id, value, reason, approvedQuantity, auth == null ? null : auth.getName()));
     }
 }

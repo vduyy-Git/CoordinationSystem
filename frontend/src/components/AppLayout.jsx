@@ -74,14 +74,19 @@ const ROUTE_META = {
     icon: HandHeart,
   },
   '/coord/allocations': {
-    title: 'Chờ nhận & Bàn giao tại kho',
+    title: 'Chờ nhận',
     subtitle: 'Theo dõi đơn chờ nhận trong 24h và xác nhận người dân đã đến điểm tập kết nhận',
     icon: Scale,
   },
   '/coord/master-data': {
-    title: 'Kho & Dữ liệu điều phối',
-    subtitle: 'Quản lý tồn kho, danh mục vật tư và điểm tập kết',
+    title: 'Kho & Biến động',
+    subtitle: 'Theo dõi tồn kho khả dụng và nhật ký biến động vật tư, dịch vụ xã hội & thiết bị',
     icon: Warehouse,
+  },
+  '/coord/catalog-points': {
+    title: 'Quản lý dịch vụ',
+    subtitle: 'Quản lý vật tư, dịch vụ xã hội & thiết bị và các điểm tập kết tại địa bàn',
+    icon: Package,
   },
   '/coord/service-registrations': {
     title: 'Thêm dịch vụ & Thiết bị',
@@ -204,19 +209,15 @@ export default function AppLayout() {
               </NavLink>
               <NavLink to="/coord/allocations" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
                 <Scale size={18} strokeWidth={1.75} />
-                <span>Chờ nhận &amp; Bàn giao</span>
+                <span>Chờ nhận</span>
               </NavLink>
               <NavLink to="/coord/master-data" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
                 <Warehouse size={18} strokeWidth={1.75} />
-                <span>Kho &amp; Dữ liệu điều phối</span>
+                <span>Kho &amp; Biến động</span>
               </NavLink>
-              <NavLink to="/coord/service-registrations" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
-                <Stethoscope size={18} strokeWidth={1.75} />
-                <span>Thêm dịch vụ &amp; thiết bị</span>
-              </NavLink>
-              <NavLink to="/coord/reports" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
-                <BarChart3 size={18} strokeWidth={1.75} />
-                <span>Báo cáo &amp; Xuất CSV</span>
+              <NavLink to="/coord/catalog-points" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
+                <Package size={18} strokeWidth={1.75} />
+                <span>Quản lý dịch vụ</span>
               </NavLink>
             </>
           )}
